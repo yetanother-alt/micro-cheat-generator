@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#09090b">
+
+  <title>Micro Notes Maker &amp; Exam Cheat Sheet Generator</title>
+  <meta name="description"
+    content="Free revision notes maker for students. Create short notes, compact study notes, formula sheets, printable revision sheets, and quick exam notes in A4 multi-column layout. Export print-ready PDF instantly.">
+
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;600&family=Roboto+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
+  <link rel="stylesheet" href="./css/output.css">
+  <link rel="stylesheet" href="./css/styles.css">
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+</head>
+
+<body class="mobile-view-tabs transition-colors duration-300">
+
+  <div id="loaderOverlay">
+    <div class="spinner mb-4"></div>
+    <h2 class="text-zinc-900 dark:text-white font-bold text-lg" id="loaderText">Processing...</h2>
+    <p class="text-zinc-500 text-sm mt-2" id="loaderSubText">Please wait</p>
+  </div>
+
+  <div class="app-wrapper">
+    <header
+      class="h-14 w-full max-w-full overflow-hidden border-b border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-md flex items-center justify-between gap-2 px-2 md:px-5 sticky top-0 z-50 shrink-0 transition-colors">
+
+      <a href="./" class="flex items-center gap-1.5 md:gap-3 min-w-0 group cursor-pointer" aria-label="Cheat Sheet Generator Home">
+        <div
+          class="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-[#0d3b66] flex items-center justify-center shadow-lg shadow-amber-500/10 border border-zinc-800 dark:border-zinc-700 overflow-hidden shrink-0 transition-transform group-hover:scale-105 text-white">
+          <i class="ri-file-paper-2-fill text-lg"></i>
+        </div>
+        <h2 class="font-bold text-base md:text-xl tracking-tight text-zinc-900 dark:text-white flex items-center gap-1 min-w-0 truncate">
+          Micro<span class="text-[#0d3b66] dark:text-amber-400">Cheat</span>
+        </h2>
+      </a>
+
+      <div class="flex items-center gap-1.5 md:gap-3 shrink-0">
+        <div
+          class="px-3 py-1.5 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700/50 rounded-md text-[10px] font-mono font-medium text-zinc-600 dark:text-zinc-400 hidden lg:block">
+          <span id="pcDisplay">Pages: 1</span>
+        </div>
+
+        <button onclick="clearText()"
+          class="flex items-center gap-1.5 md:gap-2 px-2.5 md:px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] md:text-xs font-bold hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 border border-zinc-200 dark:border-zinc-700 transition shadow-sm whitespace-nowrap shrink-0"
+          title="Clear All Content">
+          <i class="ri-delete-bin-7-line"></i> Clear
+        </button>
+
+        <button onclick="downloadPDF()"
+          class="flex items-center gap-1.5 md:gap-2 px-3 md:px-5 py-1.5 md:py-2 rounded-lg bg-[#0d3b66] dark:bg-[#1a4b77] text-white text-[11px] md:text-xs font-bold hover:bg-[#0a2e50] dark:hover:bg-[#12395d] transition shadow-lg shadow-[#0d3b66]/20 border border-[#0d3b66] dark:border-blue-400/20 whitespace-nowrap shrink-0 group"
+          aria-label="Export PDF">
+          <i class="ri-file-pdf-2-fill text-sm group-hover:-translate-y-0.5 transition-transform"></i>
+          <span class="hidden sm:inline">Download PDF</span><span class="sm:hidden">PDF</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="app-container flex-col md:flex-row transition-colors duration-300">
+
+      <aside
+        class="sidebar w-full md:w-[400px] flex-shrink-0 bg-white/95 dark:bg-[#09090b]/95 backdrop-blur-xl border-r border-zinc-200/80 dark:border-white/10 flex flex-col z-20 shadow-2xl h-full transition-colors">
+
+        <nav
+          class="flex border-b border-zinc-200/80 dark:border-white/10 bg-white/50 dark:bg-[#0c0c0e]/50 backdrop-blur-md shrink-0"
+          aria-label="Tool Tabs">
+          <button onclick="switchTab('write')" id="tab-btn-write"
+            class="flex-1 py-3 text-xs font-bold uppercase tracking-wider text-[#0d3b66] dark:text-amber-400 border-b-2 border-[#0d3b66] dark:border-amber-400 bg-blue-50/50 dark:bg-amber-500/10 transition">Content</button>
+          <button onclick="switchTab('layout')" id="tab-btn-layout"
+            class="flex-1 py-3 text-xs font-bold uppercase tracking-wider text-zinc-500 hover:text-[#0d3b66] dark:hover:text-zinc-200 border-b-2 border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">Layout</button>
+          <button onclick="switchTab('style')" id="tab-btn-style"
+            class="flex-1 py-3 text-xs font-bold uppercase tracking-wider text-zinc-500 hover:text-[#0d3b66] dark:hover:text-zinc-200 border-b-2 border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">Style</button>
+        </nav>
+
+        <div
+          class="flex-1 overflow-y-auto p-5 custom-scrollbar bg-zinc-50/50 dark:bg-[#0c0c0e]/50 pb-24 md:pb-5 transition-colors">
+
+          <div id="tab-write" class="tab-content active h-full flex flex-col gap-4">
+
+            <div
+              class="flex items-center gap-1.5 bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-md border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg px-2 py-1.5 flex-wrap sticky top-0 z-50 shrink-0 shadow-sm transition-colors">
+
+              <button onclick="wrapText('B')"
+                class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-white rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                title="Bold"><i class="ri-bold text-base"></i></button>
+
+              <button onclick="wrapText('HL')"
+                class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-amber-500 dark:hover:text-amber-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                title="Highlight Yellow"><i class="ri-mark-pen-line text-base"></i></button>
+
+              <button onclick="wrapText('RED')"
+                class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                title="Red Text"><i class="ri-font-color text-base"></i></button>
+
+              <button onclick="wrapText('BLUE')"
+                class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                title="Blue Text"><i class="ri-font-color text-base"></i></button>
+
+              <div class="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5"></div>
+
+              <button onclick="insertText('\n• ')"
+                class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-white rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                title="Bullet Point"><i class="ri-list-unordered text-base"></i></button>
+
+              <button onclick="insertText('\n--- ')"
+                class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-white rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                title="Divider Line"><i class="ri-separator text-base"></i></button>
+
+              <div class="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5"></div>
+
+              <button onclick="document.getElementById('insertImgInput').click()"
+                class="px-2 py-1 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-md transition-colors text-[11px] font-bold flex items-center gap-1"
+                title="Upload Image"><i class="ri-image-add-line text-base"></i> Image</button>
+            </div>
+
+            <div
+              class="relative group flex-1 h-full min-h-[40vh] flex flex-col bg-white/50 dark:bg-[#18181b]/50 rounded-2xl border border-zinc-200/50 dark:border-zinc-800/50 p-2 focus-within:border-[#0d3b66]/30 dark:focus-within:border-amber-500/30 transition-colors">
+              <textarea id="textInput" spellcheck="false"
+                class="w-full h-full flex-1 bg-transparent border-none text-sm text-zinc-800 dark:text-zinc-300 font-mono focus:ring-0 outline-none resize-none p-2 placeholder-zinc-400 dark:placeholder-zinc-600 leading-relaxed transition-colors"
+                placeholder="Paste your study material here...
+
+Use this micro notes maker, short notes maker, and quick revision notes tool to auto-flow content into multiple columns and new pages seamlessly!"></textarea>
+            </div>
+
+            <input type="file" id="insertImgInput" accept="image/*" class="hidden">
+            <div id="imageControlsArea"
+              class="space-y-2 mt-2 border-t border-zinc-200/80 dark:border-zinc-700/50 pt-4 shrink-0 transition-colors">
+              <div class="text-xs font-bold text-[#0d3b66] dark:text-amber-500 uppercase tracking-widest">
+                <i class="ri-image-line align-middle"></i> Uploaded Images
+              </div>
+              <div id="imgListEmpty" class="text-[10px] text-zinc-500 italic">No images added yet.</div>
+            </div>
+          </div>
+
+          <div id="tab-layout" class="tab-content h-full hidden flex-col gap-6">
+            <div
+              class="space-y-3 bg-white dark:bg-[#18181b] p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-700/50 shadow-sm transition-colors">
+              <label class="text-xs font-bold text-[#0d3b66] dark:text-amber-500 uppercase tracking-widest">
+                <i class="ri-layout-column-line align-middle"></i> Number of Columns
+              </label>
+              <div class="grid grid-cols-4 gap-2">
+                <button onclick="setColumns(1)" id="col-btn-1"
+                  class="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:border-[#0d3b66] dark:hover:border-amber-400 hover:text-[#0d3b66] dark:hover:text-amber-400 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors">1</button>
+                <button onclick="setColumns(2)" id="col-btn-2"
+                  class="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:border-[#0d3b66] dark:hover:border-amber-400 hover:text-[#0d3b66] dark:hover:text-amber-400 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors">2</button>
+                <button onclick="setColumns(3)" id="col-btn-3"
+                  class="p-2.5 rounded-lg border border-[#0d3b66] dark:border-amber-400 bg-blue-50 dark:bg-amber-500/10 text-[#0d3b66] dark:text-amber-400 text-xs font-bold transition-colors">3</button>
+                <button onclick="setColumns(4)" id="col-btn-4"
+                  class="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:border-[#0d3b66] dark:hover:border-amber-400 hover:text-[#0d3b66] dark:hover:text-amber-400 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors">4</button>
+              </div>
+            </div>
+
+            <div
+              class="space-y-5 bg-white dark:bg-[#18181b] p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-700/50 shadow-sm transition-colors">
+              <div class="text-xs font-bold text-zinc-500 uppercase tracking-widest border-b border-zinc-100 dark:border-zinc-800 pb-2">
+                Page Margins
+              </div>
+              <div>
+                <div class="flex justify-between mb-2">
+                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">Border Margin</label>
+                  <span id="marginVal" class="text-[10px] font-bold text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">10mm</span>
+                </div>
+                <input type="range" id="pageMargin" min="5" max="25" step="1" value="10"
+                  class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer"
+                  oninput="document.getElementById('marginVal').innerText = this.value+'mm'; schedulePreview();">
+              </div>
+              <div>
+                <div class="flex justify-between mb-2">
+                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">Column Gap</label>
+                  <span id="gapVal" class="text-[10px] font-bold text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">5mm</span>
+                </div>
+                <input type="range" id="columnGap" min="4" max="15" step="1" value="5"
+                  class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer"
+                  oninput="document.getElementById('gapVal').innerText = this.value+'mm'; schedulePreview();">
+              </div>
+            </div>
+
+            <div
+              class="bg-white dark:bg-[#18181b] p-4 rounded-xl border border-zinc-200/80 dark:border-zinc-700/50 shadow-sm transition-colors">
+              <label class="flex items-center justify-between cursor-pointer group">
+                <div>
+                  <span class="text-xs font-bold text-zinc-700 dark:text-zinc-300 group-hover:text-[#0d3b66] dark:group-hover:text-white transition-colors block">
+                    Print Cut Lines
+                  </span>
+                  <span class="text-[10px] text-zinc-500 mt-0.5">Draws thin dashed lines between columns</span>
+                </div>
+                <input type="checkbox" id="cutLinesToggle"
+                  class="accent-[#0d3b66] dark:accent-amber-500 w-4 h-4 cursor-pointer" checked
+                  onchange="schedulePreview()">
+              </label>
+            </div>
+
+            <div
+              class="bg-blue-50 dark:bg-amber-500/5 border border-blue-200/50 dark:border-amber-500/20 p-3 rounded-xl flex gap-2.5 items-start shrink-0">
+              <i class="ri-printer-line text-[#0d3b66] dark:text-amber-500 text-base mt-0.5"></i>
+              <p class="text-[10px] text-[#0d3b66] dark:text-amber-400/90 leading-relaxed font-medium">
+                <strong>Double-Sided Print Ready:</strong> Margins (&ge;5mm) &amp; gaps (&ge;4mm) align symmetrically on front/back. Print at <strong>Actual Size (100%)</strong>, flip on long edge.
+              </p>
+            </div>
+          </div>
+
+          <div id="tab-style" class="tab-content h-full hidden flex-col gap-6">
+            <div
+              class="space-y-4 bg-white dark:bg-[#18181b] p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-700/50 shadow-sm transition-colors">
+              <label class="text-xs font-bold text-[#0d3b66] dark:text-amber-500 uppercase tracking-widest block">
+                <i class="ri-text align-middle"></i> Micro Typography
+              </label>
+
+              <div class="space-y-5">
+                <div>
+                  <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2 block">Font Family</label>
+                  <select id="fontFamily"
+                    class="w-full bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-900 dark:text-white p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 outline-none focus:border-[#0d3b66] dark:focus:border-amber-400 transition-colors cursor-pointer"
+                    onchange="schedulePreview()">
+                    <option value="'Inter', sans-serif">Inter (Modern &amp; Clean)</option>
+                    <option value="Arial, sans-serif" selected>Arial (Best for Tiny Sizes)</option>
+                    <option value="'Times New Roman', serif">Times New Roman (Dense)</option>
+                    <option value="'Roboto Mono', monospace">Roboto Mono (For Math/Code)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <div class="flex justify-between mb-2">
+                    <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">Font Size</label>
+                    <span id="fontSizeVal" class="text-[10px] font-bold text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">6pt</span>
+                  </div>
+                  <input type="range" id="fontSize" min="4" max="12" step="0.5" value="6"
+                    class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer"
+                    oninput="document.getElementById('fontSizeVal').innerText = this.value+'pt'; schedulePreview();">
+                </div>
+
+                <div>
+                  <div class="flex justify-between mb-2">
+                    <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">Line Spacing (Squeeze)</label>
+                  </div>
+                  <input type="range" id="lineHeight" min="0.8" max="1.5" step="0.05" value="1.1"
+                    class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer" oninput="schedulePreview();">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <section class="flex-1 bg-zinc-100 dark:bg-[#101012] relative flex flex-col preview-area h-full transition-colors"
+        aria-label="Result Dashboard">
+        <div class="absolute inset-0 bg-grid opacity-20 pointer-events-none"></div>
+
+        <button id="fitWidthChip" onclick="fitWidth()" title="Fit page to width">
+          <i class="ri-focus-3-line text-lg"></i> Fit View
+        </button>
+
+        <div class="zoom-controls">
+          <button onclick="changeZoom(0.1)" class="zoom-btn border-b" title="Zoom In"><i class="ri-add-line"></i></button>
+          <button onclick="changeZoom(-0.1)" class="zoom-btn" title="Zoom Out"><i class="ri-subtract-line"></i></button>
+        </div>
+
+        <div id="previewScrollArea"
+          class="flex-1 overflow-y-auto custom-scrollbar scroll-smooth relative z-0 bg-zinc-50/50 dark:bg-[#050505]/50 transition-colors">
+
+          <div class="p-4 md:p-12 w-full flex justify-center mt-16 md:mt-6">
+            <div id="zoomContainer" class="transition-transform duration-200 origin-top">
+              <div id="pdfExportWrap" class="flex flex-col gap-[30px]">
+                <div class="a4-sheet"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <div class="md:hidden fixed bottom-6 left-1/2 transform -translate-x-1/2 z-[999] flex flex-col items-center gap-2"
+      id="mobileNav">
+      <div
+        class="flex gap-3 bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-xl p-1.5 rounded-full shadow-2xl shadow-[#0d3b66]/20 dark:shadow-black/60 border border-zinc-200/80 dark:border-zinc-700/50 transition-colors items-center">
+        <button onclick="setMobileMode('tabs')" id="btn-tabs" aria-label="Edit Content"
+          class="w-12 h-12 bg-[#0d3b66] dark:bg-amber-500 text-white dark:text-black font-bold rounded-full flex items-center justify-center active:scale-95 hover:scale-105 shadow-md shadow-[#0d3b66]/30 dark:shadow-amber-500/20 transition-all duration-300">
+          <i class="ri-pencil-fill text-xl"></i>
+        </button>
+
+        <button onclick="setMobileMode('preview')" id="btn-preview" aria-label="View Preview"
+          class="w-12 h-12 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-amber-400 rounded-full flex items-center justify-center active:scale-95 transition-all duration-300">
+          <i class="ri-eye-fill text-xl"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/app.js" defer></script>
+</body>
+
+</html>
