@@ -411,3 +411,146 @@ input[type="range"]::-webkit-slider-runnable-track {
     print-color-adjust: exact;
   }
 }
+
+/* ---------- Separate box per column mode ---------- */
+.a4-sheet-content.cs-box-layout {
+  display: flex;
+  align-items: stretch;
+}
+
+.cs-box-col {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.col-boxes {
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 40vh;
+}
+
+.col-box {
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.6);
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.dark .col-box {
+  border-color: rgba(63, 63, 70, 0.6);
+  background: rgba(24, 24, 27, 0.5);
+}
+
+.col-box.open {
+  border-color: rgba(13, 59, 102, 0.4);
+}
+
+.dark .col-box.open {
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.col-box-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #3f3f46;
+  cursor: pointer;
+  text-align: left;
+}
+
+.dark .col-box-head {
+  color: #d4d4d8;
+}
+
+.col-box-chev {
+  font-size: 16px;
+  transition: transform 0.2s;
+}
+
+.col-box.open .col-box-chev {
+  transform: rotate(90deg);
+}
+
+.col-box-title {
+  flex: 1;
+}
+
+.col-box-info {
+  font-size: 10px;
+  font-weight: 600;
+  color: #71717a;
+  background: rgba(113, 113, 122, 0.12);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.col-box.has-overflow .col-box-info {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.12);
+}
+
+.col-box-body {
+  display: none;
+  padding: 0 8px 8px;
+}
+
+.col-box.open .col-box-body {
+  display: block;
+}
+
+.col-box-input {
+  width: 100%;
+  min-height: 35vh;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: vertical;
+  padding: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.625;
+  color: #27272a;
+}
+
+.dark .col-box-input {
+  color: #d4d4d8;
+}
+
+.col-box-overflow {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 10px;
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.col-box.has-overflow .col-box-overflow {
+  display: flex;
+}
+
+.col-box-trim {
+  flex-shrink: 0;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: #fff;
+  background: #dc2626;
+  cursor: pointer;
+}
+
+.col-box-trim:hover {
+  background: #b91c1c;
+}

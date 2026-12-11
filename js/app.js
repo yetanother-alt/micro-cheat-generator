@@ -17,6 +17,109 @@ let cols = 3;
 let insertedImages = {};
 let imgCounter = 0;
 let renderTimeout = null;
+let boxMode = false;
+let colTexts = ['', '', '', ''];
+let colFit = [];
+let openBox = 0;
+let activeInput = els.text;
+
+function hasContent() {
+  return boxMode ? colTexts.slice(0, cols).some((t) => t.trim()) : !!els.text.value.trim();
+}
+
+function isEditorInput(el) {
+  return el === els.text || (el && el.classList && el.classList.contains('col-box-input'));
+}
+
+document.addEventListener('focusin', (e) => {
+  if (isEditorInput(e.target)) activeInput = e.target;
+});
+
+function renderBoxEditor() {
+  const wrap = document.getElementById('boxEditor');
+  wrap.innerHTML = '';
+  if (openBox >= cols) openBox = cols - 1;
+  for (let k = 0; k < cols; k++) {
+    const box = document.createElement('div');
+    box.className = 'col-box' + (k === openBox ? ' open' : '');
+    box.innerHTML = `
+      <button type="button" class="col-box-head">
+        <i class="ri-arrow-right-s-line col-box-chev"></i>
+        <span class="col-box-title">Column ${k + 1}</span>
+        <span class="col-box-info"></span>
+      </button>
+      <div class="col-box-body">
+        <textarea class="col-box-input" spellcheck="false" placeholder="Column ${k + 1} notes..."></textarea>
+        <div class="col-box-overflow">
+          <span class="col-box-overflow-msg"></span>
+          <button type="button" class="col-box-trim">Delete overflow</button>
+        </div>
+      </div>`;
+    const ta = box.querySelector('textarea');
+    ta.value = colTexts[k] || '';
+    ta.addEventListener('input', () => {
+      colTexts[k] = ta.value;
+      schedulePreview();
+    });
+    box.querySelector('.col-box-head').addEventListener('click', () => toggleBox(k));
+    box.querySelector('.col-box-trim').addEventListener('click', () => trimOverflow(k));
+    wrap.appendChild(box);
+  }
+  updateBoxInfo();
+}
+
+function toggleBox(k) {
+  openBox = openBox === k ? -1 : k;
+  document.querySelectorAll('#boxEditor .col-box').forEach((box, i) => {
+    box.classList.toggle('open', i === openBox);
+  });
+  if (openBox === k) {
+    const ta = document.querySelectorAll('#boxEditor .col-box-input')[k];
+    activeInput = ta;
+    ta.focus();
+  }
+}
+
+function updateBoxInfo() {
+  document.querySelectorAll('#boxEditor .col-box').forEach((box, k) => {
+    const info = colFit[k] || { fit: 0, cut: 0 };
+    const text = colTexts[k] || '';
+    const lineCount = text ? text.split('\n').length : 0;
+    const infoEl = box.querySelector('.col-box-info');
+    const overflowEl = box.querySelector('.col-box-overflow');
+    box.classList.toggle('has-overflow', info.cut > 0);
+    if (info.cut > 0) {
+      infoEl.textContent = `${info.cut} line${info.cut > 1 ? 's' : ''} cut`;
+      overflowEl.querySelector('.col-box-overflow-msg').textContent =
+        `${info.cut} line${info.cut > 1 ? 's' : ''} don't fit in this column and won't print.`;
+    } else {
+      infoEl.textContent = lineCount ? `${lineCount} line${lineCount > 1 ? 's' : ''}` : 'empty';
+    }
+  });
+}
+
+function trimOverflow(k) {
+  const info = colFit[k];
+  if (!info || info.cut === 0) return;
+  colTexts[k] = (colTexts[k] || '').split('\n').slice(0, info.fit).join('\n');
+  const ta = document.querySelectorAll('#boxEditor .col-box-input')[k];
+  if (ta) ta.value = colTexts[k];
+  schedulePreview();
+}
+
+function setBoxMode(on, shouldSave = true) {
+  boxMode = !!on;
+  document.getElementById('boxModeToggle').checked = boxMode;
+  document.getElementById('flowEditor').style.display = boxMode ? 'none' : '';
+  document.getElementById('boxEditor').style.display = boxMode ? 'flex' : 'none';
+  if (boxMode) {
+    renderBoxEditor();
+    activeInput = document.querySelectorAll('#boxEditor .col-box-input')[Math.max(0, openBox)] || els.text;
+  } else {
+    activeInput = els.text;
+  }
+  if (shouldSave) schedulePreview();
+}
 
 function parseLineToHTML(line) {
   let html = line
@@ -44,62 +147,136 @@ function parseLineToHTML(line) {
   return html;
 }
 
-function runPaginator() {
-  const text = els.text.value;
-  const marginNum = Math.max(5, parseFloat(document.getElementById('pageMargin').value) || 10);
-  const gapNum = Math.max(4, parseFloat(document.getElementById('columnGap').value) || 5);
-  const margin = marginNum + 'mm';
-  const gap = gapNum + 'mm';
-  const cutLines = document.getElementById('cutLinesToggle').checked;
-  const fontSize = document.getElementById('fontSize').value + 'pt';
-  const lineHeight = document.getElementById('lineHeight').value;
-  const fontFamily = document.getElementById('fontFamily').value;
+function getLayoutOpts() {
+  const marginNum = Math.max(2, parseFloat(document.getElementById('pageMargin').value) || 10);
+  const gapNum = Math.max(2, parseFloat(document.getElementById('columnGap').value) || 5);
+  return {
+    marginNum,
+    gapNum,
+    margin: marginNum + 'mm',
+    gap: gapNum + 'mm',
+    cutLines: document.getElementById('cutLinesToggle').checked,
+    fontSize: document.getElementById('fontSize').value + 'pt',
+    lineHeight: document.getElementById('lineHeight').value,
+    fontFamily: document.getElementById('fontFamily').value
+  };
+}
 
+function createSheet(opts) {
+  const page = document.createElement('div');
+  page.className = 'a4-sheet';
+  page.style.padding = opts.margin;
+
+  const content = document.createElement('div');
+  content.className = 'a4-sheet-content';
+  content.style.fontSize = opts.fontSize;
+  content.style.lineHeight = opts.lineHeight;
+  content.style.fontFamily = opts.fontFamily;
+  page.appendChild(content);
+
+  if (opts.cutLines && cols > 1) {
+    const contentWidth = 210 - 2 * opts.marginNum;
+    const colWidth = (contentWidth - (cols - 1) * opts.gapNum) / cols;
+    for (let k = 1; k < cols; k++) {
+      const xPos = opts.marginNum + k * colWidth + (k - 0.5) * opts.gapNum;
+      const line = document.createElement('div');
+      line.className = 'a4-cut-line';
+      line.setAttribute('data-html2canvas-ignore', 'true');
+      line.style.position = 'absolute';
+      line.style.top = opts.margin;
+      line.style.bottom = opts.margin;
+      line.style.left = `${xPos}mm`;
+      line.style.width = '0';
+      line.style.borderLeft = '1px dashed #999';
+      line.style.pointerEvents = 'none';
+      page.appendChild(line);
+    }
+  }
+
+  els.wrap.appendChild(page);
+  return { page, content };
+}
+
+function makeLineEl(line) {
+  let htmlLine = parseLineToHTML(line);
+  if (htmlLine.trim() === '') htmlLine = '<br>';
+
+  const p = document.createElement('div');
+  p.style.margin = '0';
+  p.style.padding = '0';
+  p.style.minHeight = '1em';
+  p.innerHTML = htmlLine;
+  p.querySelectorAll('img').forEach((img) => {
+    if (!img.complete) {
+      img.addEventListener('load', schedulePreview, { once: true });
+    }
+  });
+  return p;
+}
+
+function runBoxLayout(opts) {
+  const { content } = createSheet(opts);
+  content.classList.add('cs-box-layout');
+  content.style.gap = opts.gap;
+
+  const colEls = [];
+  for (let k = 0; k < cols; k++) {
+    const colEl = document.createElement('div');
+    colEl.className = 'cs-box-col';
+    content.appendChild(colEl);
+    colEls.push(colEl);
+  }
+
+  for (let k = 0; k < cols; k++) {
+    const colEl = colEls[k];
+    const text = colTexts[k] || '';
+    colFit[k] = { fit: 0, cut: 0 };
+    if (!text) continue;
+
+    const lines = text.split('\n');
+    let fit = lines.length;
+    for (let i = 0; i < lines.length; i++) {
+      const p = makeLineEl(lines[i]);
+      colEl.appendChild(p);
+      if (colEl.scrollHeight > colEl.clientHeight + 1) {
+        p.remove();
+        fit = i;
+        break;
+      }
+    }
+    colFit[k] = { fit, cut: lines.slice(fit).filter((l) => l.trim()).length };
+  }
+
+  if (!hasContent()) {
+    colEls[0].innerHTML =
+      "<p style='color:#ccc; text-align:center; margin-top:50px;'>Open a column box in the Write tab and start typing...</p>";
+  }
+
+  els.pc.innerText = 'Pages: 1';
+  updateBoxInfo();
+}
+
+function runPaginator() {
+  const opts = getLayoutOpts();
   els.wrap.innerHTML = '';
 
+  if (boxMode) {
+    runBoxLayout(opts);
+    return;
+  }
+
+  const text = els.text.value;
   let pageCount = 0;
-  let currentPage;
   let currentContent;
   let maxW = 0;
   let maxH = 0;
 
   function createNewPage() {
     pageCount++;
-    currentPage = document.createElement('div');
-    currentPage.className = 'a4-sheet';
-    currentPage.style.padding = margin;
-
-    currentContent = document.createElement('div');
-    currentContent.className = 'a4-sheet-content';
+    currentContent = createSheet(opts).content;
     currentContent.style.columnCount = cols;
-    currentContent.style.columnGap = gap;
+    currentContent.style.columnGap = opts.gap;
     currentContent.style.columnRule = 'none';
-    currentContent.style.fontSize = fontSize;
-    currentContent.style.lineHeight = lineHeight;
-    currentContent.style.fontFamily = fontFamily;
-
-    currentPage.appendChild(currentContent);
-
-    if (cutLines && cols > 1) {
-      const contentWidth = 210 - 2 * marginNum;
-      const colWidth = (contentWidth - (cols - 1) * gapNum) / cols;
-      for (let k = 1; k < cols; k++) {
-        const xPos = marginNum + k * colWidth + (k - 0.5) * gapNum;
-        const line = document.createElement('div');
-        line.className = 'a4-cut-line';
-        line.setAttribute('data-html2canvas-ignore', 'true');
-        line.style.position = 'absolute';
-        line.style.top = margin;
-        line.style.bottom = margin;
-        line.style.left = `${xPos}mm`;
-        line.style.width = '0';
-        line.style.borderLeft = '1px dashed #999';
-        line.style.pointerEvents = 'none';
-        currentPage.appendChild(line);
-      }
-    }
-
-    els.wrap.appendChild(currentPage);
 
     maxW = Math.ceil(currentContent.clientWidth) + 1;
     maxH = Math.ceil(currentContent.clientHeight) + 1;
@@ -116,19 +293,7 @@ function runPaginator() {
 
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
-    let htmlLine = parseLineToHTML(lines[i]);
-    if (htmlLine.trim() === '') htmlLine = '<br>';
-
-    const p = document.createElement('div');
-    p.style.margin = '0';
-    p.style.padding = '0';
-    p.style.minHeight = '1em';
-    p.innerHTML = htmlLine;
-    p.querySelectorAll('img').forEach((img) => {
-      if (!img.complete) {
-        img.addEventListener('load', schedulePreview, { once: true });
-      }
-    });
+    const p = makeLineEl(lines[i]);
     currentContent.appendChild(p);
 
     if (currentContent.scrollWidth > maxW || currentContent.scrollHeight > maxH) {
@@ -155,28 +320,44 @@ function schedulePreview() {
 
 els.text.addEventListener('input', schedulePreview);
 
+function getEditTarget() {
+  if (!boxMode) return els.text;
+  const boxes = document.querySelectorAll('#boxEditor .col-box-input');
+  let idx = Array.prototype.indexOf.call(boxes, activeInput);
+  if (idx < 0) idx = Math.max(0, openBox);
+  if (openBox !== idx) toggleBox(idx);
+  return boxes[idx];
+}
+
 function wrapText(tag) {
-  const start = els.text.selectionStart;
-  const end = els.text.selectionEnd;
-  const val = els.text.value;
+  const ta = getEditTarget();
+  if (!ta) return;
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  const val = ta.value;
   const selected = val.substring(start, end);
   if (!selected) return;
-  els.text.value = val.substring(0, start) + `[${tag}]${selected}[/${tag}]` + val.substring(end);
-  els.text.focus();
-  schedulePreview();
+  ta.value = val.substring(0, start) + `[${tag}]${selected}[/${tag}]` + val.substring(end);
+  ta.focus();
+  ta.dispatchEvent(new Event('input'));
 }
 
 function insertText(str) {
-  const start = els.text.selectionStart;
-  const val = els.text.value;
-  els.text.value = val.substring(0, start) + str + val.substring(els.text.selectionEnd);
-  els.text.focus();
-  schedulePreview();
+  const ta = getEditTarget();
+  if (!ta) return;
+  const start = ta.selectionStart;
+  const val = ta.value;
+  ta.value = val.substring(0, start) + str + val.substring(ta.selectionEnd);
+  ta.selectionStart = ta.selectionEnd = start + str.length;
+  ta.focus();
+  ta.dispatchEvent(new Event('input'));
 }
 
 function clearText() {
   if (confirm('Are you sure you want to clear all notes?')) {
     els.text.value = '';
+    colTexts = ['', '', '', ''];
+    if (boxMode) renderBoxEditor();
     insertedImages = {};
     imgCounter = 0;
     document.querySelectorAll('.img-control').forEach((el) => el.remove());
@@ -193,6 +374,7 @@ function setColumns(num, shouldSave = true) {
   });
   document.getElementById(`col-btn-${num}`).className =
     'p-2.5 rounded-lg border border-[#0d3b66] dark:border-amber-400 bg-blue-50 dark:bg-amber-500/10 text-[#0d3b66] dark:text-amber-400 text-xs font-bold transition-colors';
+  if (boxMode) renderBoxEditor();
   if (shouldSave) {
     schedulePreview();
   }
@@ -219,7 +401,7 @@ function fitWidth() {
 }
 
 async function downloadPDF() {
-  if (!els.text.value.trim()) return alert('Please enter some text first.');
+  if (!hasContent()) return alert('Please enter some text first.');
   if (!window.jspdf || !window.jspdf.jsPDF || typeof html2canvas === 'undefined') {
     return alert('PDF export libraries are still loading. Please try again in a moment.');
   }
@@ -239,8 +421,8 @@ async function downloadPDF() {
   await new Promise((r) => setTimeout(r, 300));
 
   const pages = document.querySelectorAll('.a4-sheet');
-  const marginNum = Math.max(5, parseFloat(document.getElementById('pageMargin').value) || 10);
-  const gapNum = Math.max(4, parseFloat(document.getElementById('columnGap').value) || 5);
+  const marginNum = Math.max(2, parseFloat(document.getElementById('pageMargin').value) || 10);
+  const gapNum = Math.max(2, parseFloat(document.getElementById('columnGap').value) || 5);
   const cutLines = document.getElementById('cutLinesToggle').checked;
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({
@@ -433,7 +615,9 @@ function saveState() {
     gap: document.getElementById('columnGap').value,
     cutLines: document.getElementById('cutLinesToggle').checked,
     insertedImages: insertedImages,
-    imgCounter: imgCounter
+    imgCounter: imgCounter,
+    boxMode: boxMode,
+    colTexts: colTexts
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -449,7 +633,11 @@ function loadState() {
     const state = JSON.parse(saved);
     if (state.text !== undefined) els.text.value = state.text;
     if (state.font) document.getElementById('fontFamily').value = state.font;
+    if (Array.isArray(state.colTexts)) {
+      colTexts = [0, 1, 2, 3].map((i) => (typeof state.colTexts[i] === 'string' ? state.colTexts[i] : ''));
+    }
     if (state.cols) setColumns(state.cols, false);
+    if (state.boxMode) setBoxMode(true, false);
     if (state.fontSize !== undefined) {
       document.getElementById('fontSize').value = state.fontSize;
       document.getElementById('fontSizeVal').innerText = state.fontSize + 'pt';
@@ -458,12 +646,12 @@ function loadState() {
       document.getElementById('lineHeight').value = state.lineHeight;
     }
     if (state.marginTop !== undefined) {
-      const safeMargin = Math.max(5, Math.min(25, Number(state.marginTop) || 10));
+      const safeMargin = Math.max(2, Math.min(25, Number(state.marginTop) || 10));
       document.getElementById('pageMargin').value = safeMargin;
       document.getElementById('marginVal').innerText = safeMargin + 'mm';
     }
     if (state.gap !== undefined) {
-      const safeGap = Math.max(4, Math.min(15, Number(state.gap) || 5));
+      const safeGap = Math.max(2, Math.min(15, Number(state.gap) || 5));
       document.getElementById('columnGap').value = safeGap;
       document.getElementById('gapVal').innerText = safeGap + 'mm';
     }
@@ -496,7 +684,11 @@ window.addEventListener('load', () => {
   }, 100);
 
   if (window.innerWidth < 768) {
-    els.text.addEventListener('focus', () => document.body.classList.add('typing-mode'));
-    els.text.addEventListener('blur', () => setTimeout(() => document.body.classList.remove('typing-mode'), 200));
+    document.addEventListener('focusin', (e) => {
+      if (isEditorInput(e.target)) document.body.classList.add('typing-mode');
+    });
+    document.addEventListener('focusout', (e) => {
+      if (isEditorInput(e.target)) setTimeout(() => document.body.classList.remove('typing-mode'), 200);
+    });
   }
 });
