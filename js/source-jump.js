@@ -1,11 +1,18 @@
 // Preview -> editor: clicking (or selecting) text in the preview selects the same text in the editor.
 
 import { els, state, isMobile, parseKey } from './state.js';
-import { plainToSourceMap } from './markup.js';
+import { plainToSourceMap, mathRanges } from './markup.js';
 import { boxInput, toggleBox } from './box-editor.js';
 import { switchTab, setMobileMode } from './ui.js';
 
 const isWordChar = (ch) => /[\p{L}\p{N}_]/u.test(ch || '');
+
+/** Text of a range, leaving out rendered formulas (their glyphs don't match the source). */
+function textWithoutMath(range) {
+  const frag = range.cloneContents();
+  frag.querySelectorAll('.cs-math').forEach((m) => m.remove());
+  return frag.textContent;
+}
 
 /** Number of visible characters in lineEl before (node, offset). */
 function offsetInLine(lineEl, node, offset) {
@@ -16,7 +23,13 @@ function offsetInLine(lineEl, node, offset) {
   } catch (e) {
     return 0;
   }
-  return r.toString().length;
+  return textWithoutMath(r).length;
+}
+
+function lineText(lineEl) {
+  const r = document.createRange();
+  r.selectNodeContents(lineEl);
+  return textWithoutMath(r);
 }
 
 /** Scrolls a textarea so character `pos` is about a third of the way down. */
@@ -47,7 +60,7 @@ function scrollTextareaTo(ta, pos) {
 
 /** Visible-text range [start, end) of the selection within lineEl; a plain click selects the word under it. */
 function visibleRange(lineEl, range) {
-  const shown = lineEl.textContent;
+  const shown = lineText(lineEl);
   let start = offsetInLine(lineEl, range.startContainer, range.startOffset);
   let end = lineEl.contains(range.endContainer)
     ? offsetInLine(lineEl, range.endContainer, range.endOffset)
@@ -95,8 +108,18 @@ function jumpToSource(fromTouch) {
   let lineStart = off;
   for (let i = 0; i < lineIdx; i++) lineStart += lines[i].length + 1;
 
-  const { shown, start, end } = visibleRange(lineEl, range);
-  const [sStart, sEnd] = toSourceRange(lines[lineIdx].slice(off), shown, start, end);
+  const src = lines[lineIdx].slice(off);
+  let sStart;
+  let sEnd;
+  const mathEl = startEl.closest('.cs-math');
+  if (mathEl && lineEl.contains(mathEl)) {
+    // clicked a formula: select its whole $...$ source
+    const n = [...lineEl.querySelectorAll('.cs-math')].indexOf(mathEl);
+    [sStart, sEnd] = mathRanges(src)[n] || [0, 0];
+  } else {
+    const { shown, start, end } = visibleRange(lineEl, range);
+    [sStart, sEnd] = toSourceRange(src, shown, start, end);
+  }
 
   if (isMobile()) setMobileMode('tabs');
   switchTab('write');

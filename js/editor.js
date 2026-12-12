@@ -51,6 +51,16 @@ export function wrapText(tag) {
   replaceSelection(ta, wrapped);
 }
 
+/** Wraps the selection in $...$ (or $$...$$ for display math); with no selection, puts the caret between them. */
+export function wrapMath(display) {
+  const ta = getEditTarget();
+  if (!ta) return;
+  const d = display ? '$$' : '$';
+  const selected = ta.value.substring(ta.selectionStart, ta.selectionEnd);
+  replaceSelection(ta, d + selected + d);
+  if (!selected) ta.selectionStart = ta.selectionEnd = ta.selectionStart - d.length;
+}
+
 /** Inserts `str` at the cursor (replacing any selection). */
 export function insertText(str) {
   const ta = getEditTarget();

@@ -183,6 +183,66 @@ body {
   font-weight: bold;
 }
 
+.a4-sheet-content sup,
+.a4-sheet-content sub {
+  font-size: 0.7em;
+  line-height: 0; /* don't push lines apart in dense sheets */
+}
+
+.cs-h1,
+.cs-h2,
+.cs-h3 {
+  font-weight: 800;
+  line-height: 1.15;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.cs-h1 {
+  font-size: 1.5em;
+  color: #0d3b66;
+  border-bottom: 1px solid #0d3b66;
+  margin: 0.3em 0 0.15em;
+}
+
+.cs-h2 {
+  font-size: 1.25em;
+  color: #0d3b66;
+  margin: 0.25em 0 0.1em;
+}
+
+.cs-h3 {
+  font-size: 1.08em;
+  text-decoration: underline;
+  margin: 0.15em 0 0.05em;
+}
+
+.cs-line:first-child.cs-h1,
+.cs-line:first-child.cs-h2,
+.cs-line:first-child.cs-h3 {
+  margin-top: 0;
+}
+
+.cs-math .katex {
+  font-size: 1.1em; /* KaTeX's default 1.21em is roomy for micro text */
+}
+
+.cs-math-display {
+  display: block;
+  break-inside: avoid;
+}
+
+.cs-math-display .katex-display {
+  margin: 0.2em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.cs-math-raw {
+  font-family: 'Roboto Mono', monospace;
+  color: #7c3aed;
+}
+
 .cs-img {
   width: 100%;
   height: auto;

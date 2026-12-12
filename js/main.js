@@ -3,7 +3,7 @@
 // Modules:
 //   state.js       shared state, DOM refs, helpers
 //   scheduler.js   debounced preview rendering
-//   markup.js      [B]/[HL]/[RED]/[BLUE]/[IMG:n]/--- markup -> HTML, tag-safe line splitting
+//   markup.js      [B]/[HL]/[RED]/[BLUE]/[SUP]/[SUB]/[IMG:n]/---/# headings/$math$ -> HTML, tag-safe line splitting
 //   layout.js      builds the A4 preview pages (flow mode and box mode)
 //   box-editor.js  "separate box per column" editor
 //   drag.js        column drag and drop
@@ -18,7 +18,7 @@ import { $, els, state, isMobile, newBoxPage } from './state.js';
 import { initScheduler, schedulePreview, renderNow } from './scheduler.js';
 import { renderPages } from './layout.js';
 import { renderBoxEditor, setBoxMode } from './box-editor.js';
-import { isEditorInput, trackActiveInput, wrapText, insertText } from './editor.js';
+import { isEditorInput, trackActiveInput, wrapText, wrapMath, insertText } from './editor.js';
 import { handleImageUpload, resetImages } from './images.js';
 import { initSourceJump } from './source-jump.js';
 import { switchTab, setMobileMode, setColumns, applyZoom, changeZoom, fitWidth } from './ui.js';
@@ -64,6 +64,9 @@ function bindControls() {
   // editor + toolbar
   els.text.addEventListener('input', schedulePreview);
   document.querySelectorAll('[data-wrap]').forEach((btn) => btn.addEventListener('click', () => wrapText(btn.dataset.wrap)));
+  document.querySelectorAll('[data-math]').forEach((btn) =>
+    btn.addEventListener('click', () => wrapMath(btn.dataset.math === 'display'))
+  );
   document.querySelectorAll('[data-insert]').forEach((btn) =>
     btn.addEventListener('click', () => insertText(btn.dataset.insert))
   );
@@ -100,7 +103,7 @@ initSourceJump();
 initPrintEvents();
 applyZoom();
 
-// A web font (Inter, Roboto Mono) only downloads once a page uses it, and the layout
+// A web font (Inter, Roboto Mono, KaTeX's math fonts) only downloads once a page uses it, and the layout
 // measured with the fallback font is wrong (page breaks, "words cut"): measure again.
 document.fonts?.addEventListener('loadingdone', () => renderNow());
 

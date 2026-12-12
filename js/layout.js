@@ -3,7 +3,7 @@
 // Box mode: each column has its own text; whatever doesn't fit is cut (and reported).
 
 import { $, els, state, toKey, hasContent, A4_WIDTH_MM } from './state.js';
-import { parseLineToHTML, lineSegment, countWords, skipSpaces, tagInteriorPositions } from './markup.js';
+import { parseLineToHTML, headingLevel, lineSegment, countWords, skipSpaces, tagInteriorPositions } from './markup.js';
 import { makeDragSource, makeDropTarget } from './drag.js';
 import { moveColumn, updateBoxInfo } from './box-editor.js';
 import { schedulePreview } from './scheduler.js';
@@ -68,6 +68,8 @@ function makeLineEl(line, lineIdx, start = 0, end = line.length) {
 
   const el = document.createElement('div');
   el.className = 'cs-line';
+  const level = headingLevel(line); // from the full line: a later piece keeps the heading style
+  if (level) el.classList.add(`cs-h${level}`);
   el.innerHTML = html.trim() === '' ? '<br>' : html;
   el.dataset.line = lineIdx; // used by click-to-source
   if (start > 0) el.dataset.off = start;
@@ -101,7 +103,7 @@ function lastPassing(cands, test) {
 
 // Largest end (> start) such that line[start, end) rendered into `el` still fits().
 // Breaks at word boundaries; if not even one word fits and allowCharBreak is set,
-// breaks inside the word (never inside a tag). Returns start if nothing fits.
+// breaks inside the word (never inside a tag or formula). Returns start if nothing fits.
 // Leaves `el` showing the chosen piece.
 function fitLinePiece(el, line, start, fits, allowCharBreak) {
   const test = (end) => {
@@ -113,15 +115,16 @@ function fitLinePiece(el, line, start, fits, allowCharBreak) {
     return i >= 0 ? cands[i] : start;
   };
 
+  // never break inside a tag, a heading prefix or a formula
+  const inTag = tagInteriorPositions(line);
   const wordEnds = [];
   for (let i = start + 1; i < line.length; i++) {
-    if (/\s/.test(line[i]) && !/\s/.test(line[i - 1])) wordEnds.push(i);
+    if (/\s/.test(line[i]) && !/\s/.test(line[i - 1]) && !inTag.has(i)) wordEnds.push(i);
   }
   wordEnds.push(line.length);
   let end = search(wordEnds);
 
   if (end === start && allowCharBreak) {
-    const inTag = tagInteriorPositions(line);
     const charEnds = [];
     for (let i = start + 1; i <= wordEnds[0]; i++) if (!inTag.has(i)) charEnds.push(i);
     end = search(charEnds);
