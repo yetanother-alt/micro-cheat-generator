@@ -19,8 +19,6 @@
   <link rel="stylesheet" href="./css/output.css">
   <link rel="stylesheet" href="./css/styles.css">
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 </head>
 
 <body class="mobile-view-tabs transition-colors duration-300">
@@ -59,7 +57,7 @@
 
         <button onclick="downloadPDF()"
           class="flex items-center gap-1.5 md:gap-2 px-3 md:px-5 py-1.5 md:py-2 rounded-lg bg-[#0d3b66] dark:bg-[#1a4b77] text-white text-[11px] md:text-xs font-bold hover:bg-[#0a2e50] dark:hover:bg-[#12395d] transition shadow-lg shadow-[#0d3b66]/20 border border-[#0d3b66] dark:border-blue-400/20 whitespace-nowrap shrink-0 group"
-          aria-label="Export PDF">
+          aria-label="Export PDF" title="Opens print dialog - choose Save as PDF">
           <i class="ri-file-pdf-2-fill text-sm group-hover:-translate-y-0.5 transition-transform"></i>
           <span class="hidden sm:inline">Download PDF</span><span class="sm:hidden">PDF</span>
         </button>
@@ -221,7 +219,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
               class="bg-blue-50 dark:bg-amber-500/5 border border-blue-200/50 dark:border-amber-500/20 p-3 rounded-xl flex gap-2.5 items-start shrink-0">
               <i class="ri-printer-line text-[#0d3b66] dark:text-amber-500 text-base mt-0.5"></i>
               <p class="text-[10px] text-[#0d3b66] dark:text-amber-400/90 leading-relaxed font-medium">
-                <strong>Double-Sided Print Ready:</strong> Margins (&ge;2mm) &amp; gaps (&ge;2mm) align symmetrically on front/back. Print at <strong>Actual Size (100%)</strong>, flip on long edge.
+                <strong>Double-Sided Print Ready:</strong> Margins (&ge;2mm) &amp; gaps (&ge;2mm) align symmetrically on front/back. Download PDF opens the print dialog: pick <strong>Save as PDF</strong> (text stays sharp, not an image). Print at <strong>Actual Size (100%)</strong>, flip on long edge.
               </p>
             </div>
           </div>

@@ -498,111 +498,59 @@ function fitWidth() {
   updateZoomDisplay();
 }
 
+const PRINT_TITLE = 'CheatSheet';
+let titleBeforePrint = null;
+
+function buildPrintRoot() {
+  clearTimeout(renderTimeout);
+  runPaginator();
+  let root = document.getElementById('printRoot');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'printRoot';
+    document.body.appendChild(root);
+  }
+  root.innerHTML = '';
+  els.wrap.querySelectorAll('.a4-sheet').forEach((sheet) => root.appendChild(sheet.cloneNode(true)));
+  if (titleBeforePrint === null) {
+    titleBeforePrint = document.title;
+    document.title = PRINT_TITLE; // default file name in "Save as PDF"
+  }
+  return root;
+}
+
+function clearPrintRoot() {
+  const root = document.getElementById('printRoot');
+  if (root) root.innerHTML = '';
+  if (titleBeforePrint !== null) {
+    document.title = titleBeforePrint;
+    titleBeforePrint = null;
+  }
+}
+
+// Ctrl+P / browser menu print also gets the clean A4 pages
+window.addEventListener('beforeprint', () => {
+  const root = document.getElementById('printRoot');
+  if (!root || !root.children.length) buildPrintRoot();
+});
+window.addEventListener('afterprint', clearPrintRoot);
+
+// Opens the browser's print dialog ("Save as PDF"): text stays as real vector text, not an image.
 async function downloadPDF() {
   if (!hasContent()) return alert('Please enter some text first.');
-  if (!window.jspdf || !window.jspdf.jsPDF || typeof html2canvas === 'undefined') {
-    return alert('PDF export libraries are still loading. Please try again in a moment.');
-  }
 
   if (window.innerWidth < 768) {
+    // preview must be visible so columns/pages are measured correctly
     setMobileMode('preview');
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 300));
   }
 
-  els.loader.style.opacity = '1';
-  els.loaderText.innerText = 'Generating Print-Ready PDF...';
-  els.loaderSub.innerText = 'Processing... (This ensures crisp A4 print quality)';
-  els.loader.style.pointerEvents = 'auto';
-
-  const currentTransform = els.zoom.style.transform;
-  els.zoom.style.transform = 'scale(1)';
-  await new Promise((r) => setTimeout(r, 300));
-
-  const pages = document.querySelectorAll('.a4-sheet');
-  const marginNum = Math.max(2, parseFloat(document.getElementById('pageMargin').value) || 10);
-  const gapNum = Math.max(2, parseFloat(document.getElementById('columnGap').value) || 5);
-  const cutLines = document.getElementById('cutLinesToggle').checked;
-  const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-    compress: true
-  });
-
-  try {
-    for (let i = 0; i < pages.length; i++) {
-      els.loaderSub.innerText = `Exporting Page ${i + 1} of ${pages.length}...`;
-      const page = pages[i];
-
-      page.style.boxShadow = 'none';
-      page.style.border = 'none';
-
-      try {
-        const exportScale = window.innerWidth < 768 ? 2 : 3;
-        const canvas = await html2canvas(page, {
-          scale: exportScale,
-          useCORS: true,
-          logging: false,
-          allowTaint: true,
-          backgroundColor: '#ffffff'
-        });
-
-        const imgData = canvas.toDataURL('image/png');
-        if (i > 0) {
-          pdf.addPage('a4', 'portrait');
-        }
-        pdf.addImage(imgData, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
-
-        if (cutLines && cols > 1) {
-          const contentWidth = 210 - 2 * marginNum;
-          const colWidth = (contentWidth - (cols - 1) * gapNum) / cols;
-          pdf.setDrawColor(153, 153, 153);
-          pdf.setLineWidth(0.2);
-          if (typeof pdf.setLineDashPattern === 'function') {
-            pdf.setLineDashPattern([1.5, 1.5], 0);
-          } else if (typeof pdf.setLineDash === 'function') {
-            pdf.setLineDash([1.5, 1.5], 0);
-          }
-          for (let k = 1; k < cols; k++) {
-            const xPos = marginNum + k * colWidth + (k - 0.5) * gapNum;
-            pdf.line(xPos, marginNum, xPos, 297 - marginNum);
-          }
-          if (typeof pdf.setLineDashPattern === 'function') {
-            pdf.setLineDashPattern([], 0);
-          } else if (typeof pdf.setLineDash === 'function') {
-            pdf.setLineDash([], 0);
-          }
-        }
-      } finally {
-        page.style.boxShadow = '0 10px 25px rgba(0,0,0,0.5)';
-      }
-
-      await new Promise((r) => setTimeout(r, 150));
-    }
-
-    const blob = pdf.output('blob');
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.style.display = 'none';
-    link.href = url;
-    link.download = 'CheatSheet.pdf';
-
-    document.body.appendChild(link);
-    link.click();
-
-    setTimeout(() => {
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    }, 1000);
-  } catch (e) {
-    console.error('PDF error', e);
-    alert('An error occurred while exporting the PDF.');
-  } finally {
-    els.zoom.style.transform = currentTransform;
-    els.loader.style.opacity = '0';
-    els.loader.style.pointerEvents = 'none';
-  }
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  const root = buildPrintRoot();
+  await Promise.all(
+    Array.from(root.querySelectorAll('img')).map((img) => (img.decode ? img.decode().catch(() => {}) : null))
+  );
+  window.print();
 }
 
 function setMobileMode(mode) {
