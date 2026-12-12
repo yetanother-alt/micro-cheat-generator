@@ -18,6 +18,7 @@ const KEEP_ORIGINAL_BYTES = 150 * 1024;
 function shrinkImage(probe, src) {
   const w = probe.naturalWidth;
   const h = probe.naturalHeight;
+  if (!w || !h || src.startsWith('data:image/svg')) return null; // unknown size, or vector: keep as is
   const scale = Math.min(1, MAX_IMG_SIDE / Math.max(w, h));
   if (scale === 1 && src.length < KEEP_ORIGINAL_BYTES) return null;
   const canvas = document.createElement('canvas');

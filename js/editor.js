@@ -34,21 +34,24 @@ function replaceSelection(ta, str) {
   ta.dispatchEvent(new Event('input'));
 }
 
-/** Wraps the selected text in [TAG]...[/TAG], line by line (tags can't span lines). */
+/** Wraps each line of `text` in open...close (markup can't span lines); surrounding spaces stay outside, blank lines are left alone. */
+function wrapLines(text, open, close) {
+  return text
+    .split('\n')
+    .map((line) => {
+      const m = line.match(/^(\s*)(.*?)(\s*)$/);
+      return m[2] ? `${m[1]}${open}${m[2]}${close}${m[3]}` : line;
+    })
+    .join('\n');
+}
+
+/** Wraps the selected text in [TAG]...[/TAG]. */
 export function wrapText(tag) {
   const ta = getEditTarget();
   if (!ta) return;
   const selected = ta.value.substring(ta.selectionStart, ta.selectionEnd);
   if (!selected) return;
-  const wrapped = selected
-    .split('\n')
-    .map((line) => {
-      // keep surrounding spaces outside the tags; leave blank lines alone
-      const m = line.match(/^(\s*)(.*?)(\s*)$/);
-      return m[2] ? `${m[1]}[${tag}]${m[2]}[/${tag}]${m[3]}` : line;
-    })
-    .join('\n');
-  replaceSelection(ta, wrapped);
+  replaceSelection(ta, wrapLines(selected, `[${tag}]`, `[/${tag}]`));
 }
 
 /** Wraps the selection in $...$ (or $$...$$ for display math); with no selection, puts the caret between them. */
@@ -57,8 +60,9 @@ export function wrapMath(display) {
   if (!ta) return;
   const d = display ? '$$' : '$';
   const selected = ta.value.substring(ta.selectionStart, ta.selectionEnd);
-  replaceSelection(ta, d + selected + d);
-  if (!selected) ta.selectionStart = ta.selectionEnd = ta.selectionStart - d.length;
+  // "$x $" is not math (no space allowed inside the $), so spaces stay outside
+  replaceSelection(ta, selected.trim() ? wrapLines(selected, d, d) : d + d);
+  if (!selected.trim()) ta.selectionStart = ta.selectionEnd = ta.selectionStart - d.length;
 }
 
 /** Inserts `str` at the cursor (replacing any selection). */

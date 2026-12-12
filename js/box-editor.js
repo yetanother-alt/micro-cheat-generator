@@ -2,7 +2,7 @@
 // with page add/remove, overflow handling and column reordering.
 
 import { $, els, state, toKey, parseKey, newBoxPage } from './state.js';
-import { openTagsAt, openTags, closeTags } from './markup.js';
+import { openTagsAt, openTags, closeTags, headingLevel } from './markup.js';
 import { makeDragSource, makeDropTarget } from './drag.js';
 import { schedulePreview } from './scheduler.js';
 
@@ -185,10 +185,13 @@ function splitOverflow(p, k) {
   const lineStart = text.lastIndexOf('\n', fit.pos - 1) + 1;
   let lineEnd = text.indexOf('\n', fit.pos);
   if (lineEnd < 0) lineEnd = text.length;
-  const open = openTagsAt(text.slice(lineStart, lineEnd), fit.pos - lineStart);
+  const line = text.slice(lineStart, lineEnd);
+  const open = openTagsAt(line, fit.pos - lineStart);
+  // a heading cut mid-line continues as the same heading level
+  const level = fit.pos > lineStart ? headingLevel(line) : 0;
   return {
     kept: text.slice(0, fit.pos).replace(/\s+$/, '') + closeTags(open),
-    rest: openTags(open) + text.slice(fit.pos).replace(/^\s+/, '')
+    rest: (level ? '#'.repeat(level) + ' ' : '') + openTags(open) + text.slice(fit.pos).replace(/^\s+/, '')
   };
 }
 
