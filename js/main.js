@@ -17,7 +17,7 @@
 
 import { $, els, state, isMobile, newBoxPage } from './state.js';
 import { initScheduler, schedulePreview, renderNow } from './scheduler.js';
-import { renderPages } from './layout.js';
+import { renderPages, invalidateLayout } from './layout.js';
 import { renderBoxEditor, setBoxMode } from './box-editor.js';
 import { isEditorInput, trackActiveInput, initShortcuts, wrapText, wrapMath, insertText } from './editor.js';
 import { handleImageUpload, resetImages } from './images.js';
@@ -115,7 +115,10 @@ applyZoom();
 
 // A web font (Inter, Roboto Mono, KaTeX's math fonts) only downloads once a page uses it, and the layout
 // measured with the fallback font is wrong (page breaks, "words cut"): measure again.
-document.fonts?.addEventListener('loadingdone', () => renderNow());
+document.fonts?.addEventListener('loadingdone', () => {
+  invalidateLayout(); // same text and settings, but every line may now measure differently
+  renderNow();
+});
 
 window.addEventListener('load', async () => {
   initMobileTypingMode();

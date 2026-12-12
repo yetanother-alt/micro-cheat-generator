@@ -547,6 +547,77 @@ console.log('\n# Offline (service worker)');
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n# Layout speed-up (incremental re-layout)');
+{
+  const { page, errors } = await openApp();
+  const r = await page.evaluate(async () => {
+    const L = await import('./js/layout.js');
+    const { state } = await import('./js/state.js');
+    const ta = document.getElementById('textInput');
+    const snap = () => JSON.stringify([[...document.querySelectorAll('#pdfExportWrap .a4-sheet')].map((s) => s.innerHTML), state.colFit]);
+    let seed = 3; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const line = (i) => i % 9 === 0 ? `## Topic ${i}` : i % 13 === 0 ? '---' : i % 31 === 0 ? 'long '.repeat(300)
+      : `• point ${i}: [B]key[/B] fact $x^${i % 9}$ and ${'words '.repeat(1 + Math.floor(rnd() * 12))}`;
+    const out = { flowEdits: 0, flowSame: 0, boxEdits: 0, boxSame: 0, typingMs: 0, pages: 0 };
+
+    // flow mode: chains of edits rendered incrementally must equal a full render
+    for (const cols of [3, 1]) {
+      state.cols = cols;
+      ta.value = Array.from({ length: 1500 }, (_, i) => line(i)).join('\n');
+      L.invalidateLayout(); L.renderPages();
+      for (let e = 0; e < 40; e++) {
+        const v = ta.value; const pos = Math.floor(rnd() * v.length); const op = Math.floor(rnd() * 5);
+        ta.value = op === 0 ? v.slice(0, pos) + 'q' + v.slice(pos)
+          : op === 1 ? v.slice(0, pos) + '\n' + v.slice(pos)
+          : op === 2 ? v.slice(0, pos) + v.slice(pos + 1 + Math.floor(rnd() * 150))
+          : op === 3 ? v.slice(0, pos) + '\n' + line(e) + '\n' + v.slice(pos)
+          : v.slice(0, pos) + ' more words' + v.slice(pos);
+        L.renderPages();
+        if (e % 8 === 7) {
+          const inc = snap(); L.invalidateLayout(); L.renderPages();
+          out.flowEdits++; if (inc === snap()) out.flowSame++;
+        }
+      }
+    }
+
+    // typing speed on a long document (about 12 pages)
+    state.cols = 3;
+    ta.value = Array.from({ length: 3000 }, (_, i) => `• point ${i}: [B]key[/B] fact with $x^${i % 9}$ and some explanation words here`).join('\n');
+    L.invalidateLayout(); L.renderPages();
+    out.pages = document.querySelectorAll('#pdfExportWrap .a4-sheet').length;
+    const times = [];
+    for (const frac of [0.02, 0.3, 0.6, 0.95]) {
+      const v = ta.value; const pos = Math.floor(v.length * frac);
+      ta.value = v.slice(0, pos) + 'x' + v.slice(pos);
+      const s = performance.now(); L.renderPages(); times.push(performance.now() - s);
+    }
+    out.typingMs = Math.round(Math.max(...times));
+
+    // box mode: edit columns, add and remove pages
+    state.boxMode = true;
+    state.boxPages = Array.from({ length: 5 }, () => Array.from({ length: 4 }, () => Array.from({ length: 30 + Math.floor(rnd() * 200) }, (_, i) => line(i)).join('\n')));
+    L.invalidateLayout(); L.renderPages();
+    for (let e = 0; e < 20; e++) {
+      const op = rnd();
+      if (op < 0.7) { const p = Math.floor(rnd() * state.boxPages.length), k = Math.floor(rnd() * 3); state.boxPages[p][k] = line(e) + '\n' + state.boxPages[p][k]; }
+      else if (op < 0.85) state.boxPages.push(['new page', '', 'x', '']);
+      else if (state.boxPages.length > 1) state.boxPages.splice(Math.floor(rnd() * state.boxPages.length), 1);
+      L.renderPages();
+      const inc = snap(); L.invalidateLayout(); L.renderPages();
+      out.boxEdits++; if (inc === snap()) out.boxSame++;
+    }
+    state.boxMode = false;
+    return out;
+  });
+  check('flow: incremental re-layout equals a full layout', r.flowSame === r.flowEdits && r.flowEdits > 0, JSON.stringify(r));
+  check('box: incremental re-layout equals a full layout', r.boxSame === r.boxEdits && r.boxEdits > 0, JSON.stringify(r));
+  console.log(`      typing in a ${r.pages}-page document: slowest re-layout ${r.typingMs} ms`);
+  check('typing in a long document re-lays out quickly', r.typingMs < 400, `${r.typingMs} ms`);
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ---------------------------------------------------------------------------
 console.log('\n# Print / PDF');
 {
   const { page, errors } = await openApp();
