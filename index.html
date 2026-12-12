@@ -23,12 +23,6 @@
 
 <body class="mobile-view-tabs transition-colors duration-300">
 
-  <div id="loaderOverlay">
-    <div class="spinner mb-4"></div>
-    <h2 class="text-zinc-900 dark:text-white font-bold text-lg" id="loaderText">Processing...</h2>
-    <p class="text-zinc-500 text-sm mt-2" id="loaderSubText">Please wait</p>
-  </div>
-
   <div class="app-wrapper">
     <header
       class="h-14 w-full max-w-full overflow-hidden border-b border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-[#09090b]/85 backdrop-blur-md flex items-center justify-between gap-2 px-2 md:px-5 sticky top-0 z-50 shrink-0 transition-colors">
@@ -49,13 +43,13 @@
           <span id="pcDisplay">Pages: 1</span>
         </div>
 
-        <button onclick="clearText()"
+        <button type="button" id="clearBtn"
           class="flex items-center gap-1.5 md:gap-2 px-2.5 md:px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] md:text-xs font-bold hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 border border-zinc-200 dark:border-zinc-700 transition shadow-sm whitespace-nowrap shrink-0"
           title="Clear All Content">
           <i class="ri-delete-bin-7-line"></i> Clear
         </button>
 
-        <button onclick="downloadPDF()"
+        <button type="button" id="downloadBtn"
           class="flex items-center gap-1.5 md:gap-2 px-3 md:px-5 py-1.5 md:py-2 rounded-lg bg-[#0d3b66] dark:bg-[#1a4b77] text-white text-[11px] md:text-xs font-bold hover:bg-[#0a2e50] dark:hover:bg-[#12395d] transition shadow-lg shadow-[#0d3b66]/20 border border-[#0d3b66] dark:border-blue-400/20 whitespace-nowrap shrink-0 group"
           aria-label="Export PDF" title="Opens print dialog - choose Save as PDF">
           <i class="ri-file-pdf-2-fill text-sm group-hover:-translate-y-0.5 transition-transform"></i>
@@ -72,11 +66,11 @@
         <nav
           class="flex border-b border-zinc-200/80 dark:border-white/10 bg-white/50 dark:bg-[#0c0c0e]/50 backdrop-blur-md shrink-0"
           aria-label="Tool Tabs">
-          <button onclick="switchTab('write')" id="tab-btn-write"
+          <button type="button" data-tab="write" id="tab-btn-write"
             class="flex-1 py-3 text-xs font-bold uppercase tracking-wider text-[#0d3b66] dark:text-amber-400 border-b-2 border-[#0d3b66] dark:border-amber-400 bg-blue-50/50 dark:bg-amber-500/10 transition">Content</button>
-          <button onclick="switchTab('layout')" id="tab-btn-layout"
+          <button type="button" data-tab="layout" id="tab-btn-layout"
             class="flex-1 py-3 text-xs font-bold uppercase tracking-wider text-zinc-500 hover:text-[#0d3b66] dark:hover:text-zinc-200 border-b-2 border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">Layout</button>
-          <button onclick="switchTab('style')" id="tab-btn-style"
+          <button type="button" data-tab="style" id="tab-btn-style"
             class="flex-1 py-3 text-xs font-bold uppercase tracking-wider text-zinc-500 hover:text-[#0d3b66] dark:hover:text-zinc-200 border-b-2 border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">Style</button>
         </nav>
 
@@ -88,35 +82,35 @@
             <div
               class="flex items-center gap-1.5 bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-md border border-zinc-200/80 dark:border-zinc-700/80 rounded-lg px-2 py-1.5 flex-wrap sticky top-0 z-50 shrink-0 shadow-sm transition-colors">
 
-              <button onclick="wrapText('B')"
+              <button type="button" data-wrap="B"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-white rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                 title="Bold"><i class="ri-bold text-base"></i></button>
 
-              <button onclick="wrapText('HL')"
+              <button type="button" data-wrap="HL"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-amber-500 dark:hover:text-amber-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                 title="Highlight Yellow"><i class="ri-mark-pen-line text-base"></i></button>
 
-              <button onclick="wrapText('RED')"
+              <button type="button" data-wrap="RED"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                 title="Red Text"><i class="ri-font-color text-base"></i></button>
 
-              <button onclick="wrapText('BLUE')"
+              <button type="button" data-wrap="BLUE"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                 title="Blue Text"><i class="ri-font-color text-base"></i></button>
 
               <div class="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5"></div>
 
-              <button onclick="insertText('\n• ')"
+              <button type="button" data-insert="&#10;• "
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-white rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                 title="Bullet Point"><i class="ri-list-unordered text-base"></i></button>
 
-              <button onclick="insertText('\n--- ')"
+              <button type="button" data-insert="&#10;--- "
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-white rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                 title="Divider Line"><i class="ri-separator text-base"></i></button>
 
               <div class="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5"></div>
 
-              <button onclick="document.getElementById('insertImgInput').click()"
+              <button type="button" id="insertImgBtn"
                 class="px-2 py-1 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-md transition-colors text-[11px] font-bold flex items-center gap-1"
                 title="Upload Image"><i class="ri-image-add-line text-base"></i> Image</button>
             </div>
@@ -149,13 +143,13 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                 <i class="ri-layout-column-line align-middle"></i> Number of Columns
               </label>
               <div class="grid grid-cols-4 gap-2">
-                <button onclick="setColumns(1)" id="col-btn-1"
+                <button type="button" data-cols="1" id="col-btn-1"
                   class="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:border-[#0d3b66] dark:hover:border-amber-400 hover:text-[#0d3b66] dark:hover:text-amber-400 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors">1</button>
-                <button onclick="setColumns(2)" id="col-btn-2"
+                <button type="button" data-cols="2" id="col-btn-2"
                   class="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:border-[#0d3b66] dark:hover:border-amber-400 hover:text-[#0d3b66] dark:hover:text-amber-400 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors">2</button>
-                <button onclick="setColumns(3)" id="col-btn-3"
+                <button type="button" data-cols="3" id="col-btn-3"
                   class="p-2.5 rounded-lg border border-[#0d3b66] dark:border-amber-400 bg-blue-50 dark:bg-amber-500/10 text-[#0d3b66] dark:text-amber-400 text-xs font-bold transition-colors">3</button>
-                <button onclick="setColumns(4)" id="col-btn-4"
+                <button type="button" data-cols="4" id="col-btn-4"
                   class="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:border-[#0d3b66] dark:hover:border-amber-400 hover:text-[#0d3b66] dark:hover:text-amber-400 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors">4</button>
               </div>
             </div>
@@ -171,8 +165,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                   <span id="marginVal" class="text-[10px] font-bold text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">10mm</span>
                 </div>
                 <input type="range" id="pageMargin" min="2" max="25" step="1" value="10"
-                  class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer"
-                  oninput="document.getElementById('marginVal').innerText = this.value+'mm'; schedulePreview();">
+                  class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer">
               </div>
               <div>
                 <div class="flex justify-between mb-2">
@@ -180,8 +173,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                   <span id="gapVal" class="text-[10px] font-bold text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">5mm</span>
                 </div>
                 <input type="range" id="columnGap" min="2" max="15" step="1" value="5"
-                  class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer"
-                  oninput="document.getElementById('gapVal').innerText = this.value+'mm'; schedulePreview();">
+                  class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer">
               </div>
             </div>
 
@@ -195,8 +187,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                   <span class="text-[10px] text-zinc-500 mt-0.5">Draws thin dashed lines between columns</span>
                 </div>
                 <input type="checkbox" id="cutLinesToggle"
-                  class="accent-[#0d3b66] dark:accent-amber-500 w-4 h-4 cursor-pointer" checked
-                  onchange="schedulePreview()">
+                  class="accent-[#0d3b66] dark:accent-amber-500 w-4 h-4 cursor-pointer" checked>
               </label>
             </div>
 
@@ -210,8 +201,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                   <span class="text-[10px] text-zinc-500 mt-0.5">One expandable text box per column in Write tab. Text that doesn't fit is cut off; add pages or move the overflow to the next page.</span>
                 </div>
                 <input type="checkbox" id="boxModeToggle"
-                  class="accent-[#0d3b66] dark:accent-amber-500 w-4 h-4 cursor-pointer"
-                  onchange="setBoxMode(this.checked)">
+                  class="accent-[#0d3b66] dark:accent-amber-500 w-4 h-4 cursor-pointer">
               </label>
             </div>
 
@@ -235,8 +225,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                 <div>
                   <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2 block">Font Family</label>
                   <select id="fontFamily"
-                    class="w-full bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-900 dark:text-white p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 outline-none focus:border-[#0d3b66] dark:focus:border-amber-400 transition-colors cursor-pointer"
-                    onchange="schedulePreview()">
+                    class="w-full bg-zinc-50 dark:bg-zinc-900 text-xs font-medium text-zinc-900 dark:text-white p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 outline-none focus:border-[#0d3b66] dark:focus:border-amber-400 transition-colors cursor-pointer">
                     <option value="'Inter', sans-serif">Inter (Modern &amp; Clean)</option>
                     <option value="Arial, sans-serif" selected>Arial (Best for Tiny Sizes)</option>
                     <option value="'Times New Roman', serif">Times New Roman (Dense)</option>
@@ -250,8 +239,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                     <span id="fontSizeVal" class="text-[10px] font-bold text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">6pt</span>
                   </div>
                   <input type="range" id="fontSize" min="4" max="12" step="0.5" value="6"
-                    class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer"
-                    oninput="document.getElementById('fontSizeVal').innerText = this.value+'pt'; schedulePreview();">
+                    class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer">
                 </div>
 
                 <div>
@@ -259,7 +247,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                     <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">Line Spacing (Squeeze)</label>
                   </div>
                   <input type="range" id="lineHeight" min="0.8" max="1.5" step="0.05" value="1.1"
-                    class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer" oninput="schedulePreview();">
+                    class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer">
                 </div>
               </div>
             </div>
@@ -271,13 +259,13 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
         aria-label="Result Dashboard">
         <div class="absolute inset-0 bg-grid opacity-20 pointer-events-none"></div>
 
-        <button id="fitWidthChip" onclick="fitWidth()" title="Fit page to width">
+        <button type="button" id="fitWidthChip" title="Fit page to width">
           <i class="ri-focus-3-line text-lg"></i> Fit View
         </button>
 
         <div class="zoom-controls">
-          <button onclick="changeZoom(0.1)" class="zoom-btn border-b" title="Zoom In"><i class="ri-add-line"></i></button>
-          <button onclick="changeZoom(-0.1)" class="zoom-btn" title="Zoom Out"><i class="ri-subtract-line"></i></button>
+          <button type="button" id="zoomInBtn" class="zoom-btn border-b" title="Zoom In"><i class="ri-add-line"></i></button>
+          <button type="button" id="zoomOutBtn" class="zoom-btn" title="Zoom Out"><i class="ri-subtract-line"></i></button>
         </div>
 
         <div id="previewScrollArea"
@@ -299,12 +287,12 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
       id="mobileNav">
       <div
         class="flex gap-3 bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-xl p-1.5 rounded-full shadow-2xl shadow-[#0d3b66]/20 dark:shadow-black/60 border border-zinc-200/80 dark:border-zinc-700/50 transition-colors items-center">
-        <button onclick="setMobileMode('tabs')" id="btn-tabs" aria-label="Edit Content"
+        <button type="button" data-mobile-mode="tabs" id="btn-tabs" aria-label="Edit Content"
           class="w-12 h-12 bg-[#0d3b66] dark:bg-amber-500 text-white dark:text-black font-bold rounded-full flex items-center justify-center active:scale-95 hover:scale-105 shadow-md shadow-[#0d3b66]/30 dark:shadow-amber-500/20 transition-all duration-300">
           <i class="ri-pencil-fill text-xl"></i>
         </button>
 
-        <button onclick="setMobileMode('preview')" id="btn-preview" aria-label="View Preview"
+        <button type="button" data-mobile-mode="preview" id="btn-preview" aria-label="View Preview"
           class="w-12 h-12 bg-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-amber-400 rounded-full flex items-center justify-center active:scale-95 transition-all duration-300">
           <i class="ri-eye-fill text-xl"></i>
         </button>
@@ -312,7 +300,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
     </div>
   </div>
 
-  <script src="./js/app.js" defer></script>
+  <script type="module" src="./js/main.js"></script>
 </body>
 
 </html>
