@@ -629,3 +629,71 @@ input[type="range"]::-webkit-slider-runnable-track {
 .col-box-move:hover {
   filter: brightness(1.1);
 }
+
+/* ---------- Draggable columns ---------- */
+.cs-box-col {
+  position: relative;
+}
+
+.cs-col-handle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+  color: #fff;
+  background: #0d3b66;
+  border-radius: 0 0 6px 6px;
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 0.15s;
+  user-select: none;
+  z-index: 2;
+}
+
+.cs-box-col:hover .cs-col-handle,
+.col-dragging .cs-col-handle {
+  opacity: 0.85;
+}
+
+.cs-col-handle:active {
+  cursor: grabbing;
+}
+
+.cs-box-col.drop-target {
+  outline: 2px dashed #f59e0b;
+  outline-offset: 1px;
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.col-box-grip {
+  font-size: 14px;
+  opacity: 0.45;
+  cursor: grab;
+}
+
+.col-box-head:hover .col-box-grip {
+  opacity: 0.9;
+}
+
+.col-box.drop-target {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35);
+}
+
+@media print {
+  .cs-col-handle {
+    display: none !important;
+  }
+
+  .cs-box-col.drop-target {
+    outline: none !important;
+    background: none !important;
+  }
+}

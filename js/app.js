@@ -74,6 +74,7 @@ function renderBoxEditor() {
       box.dataset.key = key;
       box.innerHTML = `
         <button type="button" class="col-box-head">
+          <i class="ri-draggable col-box-grip"></i>
           <i class="ri-arrow-right-s-line col-box-chev"></i>
           <span class="col-box-title">Column ${k + 1}</span>
           <span class="col-box-info"></span>
@@ -94,7 +95,11 @@ function renderBoxEditor() {
         boxPages[p][k] = ta.value;
         schedulePreview();
       });
-      box.querySelector('.col-box-head').addEventListener('click', () => toggleBox(key));
+      const head = box.querySelector('.col-box-head');
+      head.addEventListener('click', () => toggleBox(key));
+      head.title = 'Click to open, drag to move this column';
+      makeDragSource(head, () => key);
+      makeDropTarget(box, () => key);
       box.querySelector('.col-box-trim').addEventListener('click', () => trimOverflow(p, k));
       box.querySelector('.col-box-move').addEventListener('click', () => moveOverflowToNextPage(p, k));
       pageWrap.appendChild(box);
@@ -287,15 +292,17 @@ function createSheet(opts) {
   return { page, content };
 }
 
-function makeLineEl(line) {
+function makeLineEl(line, lineIdx) {
   let htmlLine = parseLineToHTML(line);
   if (htmlLine.trim() === '') htmlLine = '<br>';
 
   const p = document.createElement('div');
+  p.className = 'cs-line';
   p.style.margin = '0';
   p.style.padding = '0';
   p.style.minHeight = '1em';
   p.innerHTML = htmlLine;
+  p.dataset.line = lineIdx;
   p.querySelectorAll('img').forEach((img) => {
     if (!img.complete) {
       img.addEventListener('load', schedulePreview, { once: true });
@@ -317,6 +324,7 @@ function runBoxLayout(opts) {
     for (let k = 0; k < cols; k++) {
       const colEl = document.createElement('div');
       colEl.className = 'cs-box-col';
+      colEl.dataset.key = `${p}:${k}`;
       content.appendChild(colEl);
       if (!firstCol) firstCol = colEl;
     }
@@ -331,7 +339,7 @@ function runBoxLayout(opts) {
       const lines = text.split('\n');
       let fit = lines.length;
       for (let i = 0; i < lines.length; i++) {
-        const el = makeLineEl(lines[i]);
+        const el = makeLineEl(lines[i], i);
         colEl.appendChild(el);
         if (colEl.scrollHeight > colEl.clientHeight + 1) {
           el.remove();
@@ -341,6 +349,18 @@ function runBoxLayout(opts) {
       }
       colFit[p][k] = { fit, cut: lines.slice(fit).filter((l) => l.trim()).length };
     }
+
+    // drag handle on each column (added after measuring so it never affects fitting)
+    colEls.forEach((colEl) => {
+      const key = colEl.dataset.key;
+      const handle = document.createElement('div');
+      handle.className = 'cs-col-handle';
+      handle.title = 'Drag to move this column';
+      handle.innerHTML = '<i class="ri-draggable"></i>';
+      makeDragSource(handle, () => key);
+      makeDropTarget(colEl, () => key);
+      colEl.appendChild(handle);
+    });
   });
 
   if (!hasContent() && firstCol) {
@@ -389,7 +409,7 @@ function runPaginator() {
 
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
-    const p = makeLineEl(lines[i]);
+    const p = makeLineEl(lines[i], i);
     currentContent.appendChild(p);
 
     if (currentContent.scrollWidth > maxW || currentContent.scrollHeight > maxH) {
@@ -406,6 +426,191 @@ function runPaginator() {
     }
   }
   els.pc.innerText = `Pages: ${pageCount}`;
+}
+
+// ---------- Preview -> editor: clicking / selecting text in the preview selects it in the editor ----------
+const TAG_RE = /\[(?:\/?(?:B|HL|RED|BLUE)|IMG:\d+)\]|---/g;
+
+// map[i] = index in the source line of the i-th visible character (tags are invisible in the preview)
+function plainToSourceMap(line) {
+  const map = [];
+  let last = 0;
+  let m;
+  TAG_RE.lastIndex = 0;
+  while ((m = TAG_RE.exec(line))) {
+    for (let j = last; j < m.index; j++) map.push(j);
+    last = m.index + m[0].length;
+  }
+  for (let j = last; j < line.length; j++) map.push(j);
+  return map;
+}
+
+function offsetInLine(lineEl, node, offset) {
+  const r = document.createRange();
+  r.selectNodeContents(lineEl);
+  try {
+    r.setEnd(node, offset);
+  } catch (e) {
+    return 0;
+  }
+  return r.toString().length;
+}
+
+function scrollTextareaTo(ta, pos) {
+  const cs = getComputedStyle(ta);
+  const mirror = document.createElement('div');
+  ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'tabSize', 'paddingTop', 'paddingRight',
+    'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+    'boxSizing', 'overflowWrap', 'wordBreak'].forEach((p) => { mirror.style[p] = cs[p]; });
+  mirror.style.position = 'absolute';
+  mirror.style.visibility = 'hidden';
+  mirror.style.top = '-99999px';
+  mirror.style.whiteSpace = 'pre-wrap';
+  mirror.style.borderStyle = 'solid';
+  mirror.style.width = ta.clientWidth + 'px';
+  mirror.style.boxSizing = 'border-box';
+  mirror.textContent = ta.value.substring(0, pos);
+  const marker = document.createElement('span');
+  marker.textContent = '\u200b';
+  mirror.appendChild(marker);
+  document.body.appendChild(mirror);
+  const y = marker.offsetTop;
+  mirror.remove();
+  ta.scrollTop = Math.max(0, y - ta.clientHeight / 3);
+}
+
+function jumpToSource(fromTouch) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  if (fromTouch && range.collapsed) return;
+  const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+  const lineEl = startEl && startEl.closest('.cs-line');
+  if (!lineEl || !els.wrap.contains(lineEl)) return;
+
+  const shown = lineEl.textContent;
+  let start = offsetInLine(lineEl, range.startContainer, range.startOffset);
+  let end = lineEl.contains(range.endContainer) ? offsetInLine(lineEl, range.endContainer, range.endOffset) : shown.length;
+  if (start === end) {
+    // plain click: take the whole word under the cursor
+    const isWord = (ch) => /[\p{L}\p{N}_]/u.test(ch || '');
+    while (start > 0 && isWord(shown[start - 1])) start--;
+    while (end < shown.length && isWord(shown[end])) end++;
+  }
+
+  const lineIdx = Number(lineEl.dataset.line);
+  const colEl = lineEl.closest('.cs-box-col');
+  let ta;
+  if (colEl) {
+    const [p, k] = colEl.dataset.key.split(':').map(Number);
+    ta = boxInput(p, k);
+  } else {
+    ta = els.text;
+  }
+  if (!ta) return;
+
+  const lines = ta.value.split('\n');
+  const line = lines[lineIdx];
+  if (line === undefined) return;
+  let lineStart = 0;
+  for (let i = 0; i < lineIdx; i++) lineStart += lines[i].length + 1;
+
+  let sStart;
+  let sEnd;
+  const map = plainToSourceMap(line);
+  if (map.length === shown.length && map.every((j, i) => line[j] === shown[i])) {
+    sStart = start < map.length ? map[start] : line.length;
+    sEnd = end > start ? map[end - 1] + 1 : sStart;
+  } else {
+    // unusual markup: fall back to finding the selected text in the line
+    const word = shown.slice(start, end);
+    const at = word ? line.indexOf(word) : -1;
+    sStart = at >= 0 ? at : 0;
+    sEnd = at >= 0 ? at + word.length : 0;
+  }
+
+  if (window.innerWidth < 768) setMobileMode('tabs');
+  switchTab('write');
+  if (colEl) {
+    const key = colEl.dataset.key;
+    if (openKey !== key) toggleBox(key);
+  }
+  ta.focus({ preventScroll: true });
+  ta.setSelectionRange(lineStart + sStart, lineStart + sEnd);
+  ta.scrollIntoView({ block: 'nearest' });
+  scrollTextareaTo(ta, lineStart + sStart);
+}
+
+els.wrap.addEventListener('mouseup', (e) => {
+  if (e.button !== 0 || e.target.closest('.cs-col-handle')) return;
+  setTimeout(() => jumpToSource(false), 0);
+});
+
+let touchSelTimer = null;
+document.addEventListener('selectionchange', () => {
+  if (!window.matchMedia('(pointer: coarse)').matches) return;
+  clearTimeout(touchSelTimer);
+  touchSelTimer = setTimeout(() => jumpToSource(true), 700);
+});
+
+// ---------- Draggable columns (box mode) ----------
+const DRAG_TYPE = 'text/x-cheat-col';
+let dragFromKey = null;
+
+function moveColumn(fromKey, toKey) {
+  if (!fromKey || !toKey || fromKey === toKey) return;
+  const [fp, fk] = fromKey.split(':').map(Number);
+  const [tp, tk] = toKey.split(':').map(Number);
+  if (!boxPages[fp] || !boxPages[tp]) return;
+  if (fp === tp) {
+    const row = boxPages[fp];
+    const visible = row.slice(0, cols);
+    const [moved] = visible.splice(fk, 1);
+    visible.splice(tk, 0, moved);
+    boxPages[fp] = visible.concat(row.slice(cols));
+  } else {
+    const tmp = boxPages[fp][fk];
+    boxPages[fp][fk] = boxPages[tp][tk];
+    boxPages[tp][tk] = tmp;
+  }
+  if (openKey === fromKey) openKey = toKey;
+  renderBoxEditor();
+  schedulePreview();
+}
+
+function makeDragSource(el, getKey) {
+  el.setAttribute('draggable', 'true');
+  el.addEventListener('dragstart', (e) => {
+    dragFromKey = getKey();
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData(DRAG_TYPE, dragFromKey);
+    e.dataTransfer.setData('text/plain', '');
+    document.body.classList.add('col-dragging');
+  });
+  el.addEventListener('dragend', () => {
+    dragFromKey = null;
+    document.body.classList.remove('col-dragging');
+    document.querySelectorAll('.drop-target').forEach((x) => x.classList.remove('drop-target'));
+  });
+}
+
+function makeDropTarget(el, getKey) {
+  el.addEventListener('dragover', (e) => {
+    if (!dragFromKey) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    el.classList.add('drop-target');
+  });
+  el.addEventListener('dragleave', (e) => {
+    if (!el.contains(e.relatedTarget)) el.classList.remove('drop-target');
+  });
+  el.addEventListener('drop', (e) => {
+    if (!dragFromKey) return;
+    e.preventDefault();
+    el.classList.remove('drop-target');
+    const from = e.dataTransfer.getData(DRAG_TYPE) || dragFromKey;
+    moveColumn(from, getKey());
+  });
 }
 
 function schedulePreview() {
