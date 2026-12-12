@@ -16,3 +16,14 @@ A client-side, multi-column A4 exam cheat sheet & micro-notes generator ready.
 - **Image Insertion & Scaling**: Embed diagrams or equations (`[IMG:N]`) with per-image layout-aware width sliders (`20%` – `100%` of column width).
 - **Micro Typography & Margins**: Configurable font family (`Arial`, `Inter`, `Times New Roman`, `Roboto Mono`), font size (`4pt` – `12pt`), line height (`0.8` – `1.5`), duplex-safe border margin (`2mm` – `25mm`), column gap (`2mm` – `15mm`), and dashed print cut lines.
 - **Vector A4 PDF Export**: "Download PDF" opens the browser's print dialog with only the A4 pages (`@page` A4, zero margin). Choose **Save as PDF** to get `CheatSheet.pdf` with real, sharp, selectable text instead of a rasterized image. `Ctrl+P` gives the same output.
+
+## Tests
+
+End-to-end tests in [`tests/e2e.mjs`](tests/e2e.mjs) serve the app locally and drive it in headless Chrome with [Puppeteer](https://pptr.dev): formatting and undo, image upload and storage limits, fonts, math and headings, box mode, the KaTeX offline fallback and PDF output.
+
+```sh
+npm install
+npm test
+```
+
+If npm skipped Puppeteer's install script and no Chrome was downloaded, run `npx puppeteer browsers install chrome`, or point `CHROME_PATH` at an installed Chrome or Chromium. KaTeX and the web fonts come from CDNs, so the tests need internet access.

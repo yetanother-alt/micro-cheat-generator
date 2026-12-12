@@ -1,0 +1,12 @@
+{
+  "name": "micro-cheat-generator",
+  "private": true,
+  "description": "Client-side A4 multi-column exam cheat sheet generator",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/e2e.mjs"
+  },
+  "devDependencies": {
+    "puppeteer": "^26.1.0"
+  }
+}
