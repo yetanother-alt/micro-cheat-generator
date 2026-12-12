@@ -554,3 +554,93 @@ input[type="range"]::-webkit-slider-runnable-track {
 .col-box-trim:hover {
   background: #b91c1c;
 }
+
+.box-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.box-page + .box-page {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(113, 113, 122, 0.4);
+}
+
+.box-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #0d3b66;
+}
+
+.dark .box-page-head {
+  color: #f59e0b;
+}
+
+.box-page-remove {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #ef4444;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.box-page-remove:hover {
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.box-add-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px;
+  border: 1px dashed rgba(113, 113, 122, 0.6);
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0d3b66;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.dark .box-add-page {
+  color: #f59e0b;
+}
+
+.box-add-page:hover {
+  border-color: currentColor;
+  background: rgba(113, 113, 122, 0.08);
+}
+
+.col-box-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.col-box-move {
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: #fff;
+  background: #0d3b66;
+  cursor: pointer;
+}
+
+.dark .col-box-move {
+  color: #000;
+  background: #f59e0b;
+}
+
+.col-box-move:hover {
+  filter: brightness(1.1);
+}

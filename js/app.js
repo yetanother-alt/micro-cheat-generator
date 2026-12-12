@@ -18,13 +18,19 @@ let insertedImages = {};
 let imgCounter = 0;
 let renderTimeout = null;
 let boxMode = false;
-let colTexts = ['', '', '', ''];
+let boxPages = [newBoxPage()];
 let colFit = [];
-let openBox = 0;
+let openKey = '0:0';
 let activeInput = els.text;
 
+function newBoxPage() {
+  return ['', '', '', ''];
+}
+
 function hasContent() {
-  return boxMode ? colTexts.slice(0, cols).some((t) => t.trim()) : !!els.text.value.trim();
+  return boxMode
+    ? boxPages.some((pg) => pg.slice(0, cols).some((t) => t.trim()))
+    : !!els.text.value.trim();
 }
 
 function isEditorInput(el) {
@@ -35,76 +41,160 @@ document.addEventListener('focusin', (e) => {
   if (isEditorInput(e.target)) activeInput = e.target;
 });
 
+function boxEl(p, k) {
+  return document.querySelector(`#boxEditor .col-box[data-key="${p}:${k}"]`);
+}
+
+function boxInput(p, k) {
+  const box = boxEl(p, k);
+  return box ? box.querySelector('.col-box-input') : null;
+}
+
 function renderBoxEditor() {
   const wrap = document.getElementById('boxEditor');
   wrap.innerHTML = '';
-  if (openBox >= cols) openBox = cols - 1;
-  for (let k = 0; k < cols; k++) {
-    const box = document.createElement('div');
-    box.className = 'col-box' + (k === openBox ? ' open' : '');
-    box.innerHTML = `
-      <button type="button" class="col-box-head">
-        <i class="ri-arrow-right-s-line col-box-chev"></i>
-        <span class="col-box-title">Column ${k + 1}</span>
-        <span class="col-box-info"></span>
-      </button>
-      <div class="col-box-body">
-        <textarea class="col-box-input" spellcheck="false" placeholder="Column ${k + 1} notes..."></textarea>
-        <div class="col-box-overflow">
-          <span class="col-box-overflow-msg"></span>
-          <button type="button" class="col-box-trim">Delete overflow</button>
-        </div>
+  const [op, ok] = openKey.split(':').map(Number);
+  if (op >= boxPages.length || ok >= cols) openKey = `${Math.min(op, boxPages.length - 1)}:${Math.min(ok, cols - 1)}`;
+
+  boxPages.forEach((pg, p) => {
+    const pageWrap = document.createElement('div');
+    pageWrap.className = 'box-page';
+    pageWrap.innerHTML = `
+      <div class="box-page-head">
+        <span><i class="ri-file-text-line"></i> Page ${p + 1}</span>
+        ${boxPages.length > 1 ? '<button type="button" class="box-page-remove" title="Remove this page"><i class="ri-delete-bin-line"></i> Remove</button>' : ''}
       </div>`;
-    const ta = box.querySelector('textarea');
-    ta.value = colTexts[k] || '';
-    ta.addEventListener('input', () => {
-      colTexts[k] = ta.value;
-      schedulePreview();
-    });
-    box.querySelector('.col-box-head').addEventListener('click', () => toggleBox(k));
-    box.querySelector('.col-box-trim').addEventListener('click', () => trimOverflow(k));
-    wrap.appendChild(box);
-  }
+    const removeBtn = pageWrap.querySelector('.box-page-remove');
+    if (removeBtn) removeBtn.addEventListener('click', () => removeBoxPage(p));
+
+    for (let k = 0; k < cols; k++) {
+      const key = `${p}:${k}`;
+      const box = document.createElement('div');
+      box.className = 'col-box' + (key === openKey ? ' open' : '');
+      box.dataset.key = key;
+      box.innerHTML = `
+        <button type="button" class="col-box-head">
+          <i class="ri-arrow-right-s-line col-box-chev"></i>
+          <span class="col-box-title">Column ${k + 1}</span>
+          <span class="col-box-info"></span>
+        </button>
+        <div class="col-box-body">
+          <textarea class="col-box-input" spellcheck="false" placeholder="Page ${p + 1}, column ${k + 1} notes..."></textarea>
+          <div class="col-box-overflow">
+            <span class="col-box-overflow-msg"></span>
+            <div class="col-box-actions">
+              <button type="button" class="col-box-move">Move to next page</button>
+              <button type="button" class="col-box-trim">Delete overflow</button>
+            </div>
+          </div>
+        </div>`;
+      const ta = box.querySelector('textarea');
+      ta.value = pg[k] || '';
+      ta.addEventListener('input', () => {
+        boxPages[p][k] = ta.value;
+        schedulePreview();
+      });
+      box.querySelector('.col-box-head').addEventListener('click', () => toggleBox(key));
+      box.querySelector('.col-box-trim').addEventListener('click', () => trimOverflow(p, k));
+      box.querySelector('.col-box-move').addEventListener('click', () => moveOverflowToNextPage(p, k));
+      pageWrap.appendChild(box);
+    }
+    wrap.appendChild(pageWrap);
+  });
+
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'box-add-page';
+  addBtn.innerHTML = '<i class="ri-add-line"></i> Add Page';
+  addBtn.addEventListener('click', addBoxPage);
+  wrap.appendChild(addBtn);
+
   updateBoxInfo();
 }
 
-function toggleBox(k) {
-  openBox = openBox === k ? -1 : k;
-  document.querySelectorAll('#boxEditor .col-box').forEach((box, i) => {
-    box.classList.toggle('open', i === openBox);
+function toggleBox(key) {
+  openKey = openKey === key ? '' : key;
+  document.querySelectorAll('#boxEditor .col-box').forEach((box) => {
+    box.classList.toggle('open', box.dataset.key === openKey);
   });
-  if (openBox === k) {
-    const ta = document.querySelectorAll('#boxEditor .col-box-input')[k];
+  if (openKey === key) {
+    const ta = boxEl(...key.split(':')).querySelector('.col-box-input');
     activeInput = ta;
     ta.focus();
   }
 }
 
+function addBoxPage() {
+  boxPages.push(newBoxPage());
+  openKey = `${boxPages.length - 1}:0`;
+  renderBoxEditor();
+  schedulePreview();
+  const ta = boxInput(boxPages.length - 1, 0);
+  if (ta) {
+    ta.focus();
+    ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+
+function removeBoxPage(p) {
+  if (boxPages.length <= 1) return;
+  const hasText = boxPages[p].slice(0, cols).some((t) => t.trim());
+  if (hasText && !confirm(`Remove page ${p + 1} and all its text?`)) return;
+  boxPages.splice(p, 1);
+  colFit.splice(p, 1);
+  openKey = `${Math.max(0, p - 1)}:0`;
+  renderBoxEditor();
+  schedulePreview();
+}
+
 function updateBoxInfo() {
-  document.querySelectorAll('#boxEditor .col-box').forEach((box, k) => {
-    const info = colFit[k] || { fit: 0, cut: 0 };
-    const text = colTexts[k] || '';
+  document.querySelectorAll('#boxEditor .col-box').forEach((box) => {
+    const [p, k] = box.dataset.key.split(':').map(Number);
+    const info = (colFit[p] && colFit[p][k]) || { fit: 0, cut: 0 };
+    const text = (boxPages[p] && boxPages[p][k]) || '';
     const lineCount = text ? text.split('\n').length : 0;
     const infoEl = box.querySelector('.col-box-info');
-    const overflowEl = box.querySelector('.col-box-overflow');
     box.classList.toggle('has-overflow', info.cut > 0);
     if (info.cut > 0) {
-      infoEl.textContent = `${info.cut} line${info.cut > 1 ? 's' : ''} cut`;
-      overflowEl.querySelector('.col-box-overflow-msg').textContent =
-        `${info.cut} line${info.cut > 1 ? 's' : ''} don't fit in this column and won't print.`;
+      const n = `${info.cut} line${info.cut > 1 ? 's' : ''}`;
+      infoEl.textContent = `${n} cut`;
+      box.querySelector('.col-box-overflow-msg').textContent = `${n} don't fit in this column and won't print.`;
     } else {
       infoEl.textContent = lineCount ? `${lineCount} line${lineCount > 1 ? 's' : ''}` : 'empty';
     }
   });
 }
 
-function trimOverflow(k) {
-  const info = colFit[k];
-  if (!info || info.cut === 0) return;
-  colTexts[k] = (colTexts[k] || '').split('\n').slice(0, info.fit).join('\n');
-  const ta = document.querySelectorAll('#boxEditor .col-box-input')[k];
-  if (ta) ta.value = colTexts[k];
+function splitOverflow(p, k) {
+  const info = colFit[p] && colFit[p][k];
+  if (!info || info.cut === 0) return null;
+  const lines = (boxPages[p][k] || '').split('\n');
+  return { kept: lines.slice(0, info.fit), rest: lines.slice(info.fit) };
+}
+
+function trimOverflow(p, k) {
+  const parts = splitOverflow(p, k);
+  if (!parts) return;
+  boxPages[p][k] = parts.kept.join('\n');
+  const ta = boxInput(p, k);
+  if (ta) ta.value = boxPages[p][k];
   schedulePreview();
+}
+
+function moveOverflowToNextPage(p, k) {
+  const parts = splitOverflow(p, k);
+  if (!parts) return;
+  // drop blank lines at the cut point so the next page starts with text
+  while (parts.rest.length && !parts.rest[0].trim()) parts.rest.shift();
+  boxPages[p][k] = parts.kept.join('\n');
+  if (p + 1 >= boxPages.length) boxPages.push(newBoxPage());
+  const next = boxPages[p + 1][k] || '';
+  boxPages[p + 1][k] = parts.rest.join('\n') + (next ? '\n' + next : '');
+  openKey = `${p + 1}:${k}`;
+  renderBoxEditor();
+  schedulePreview();
+  const ta = boxInput(p + 1, k);
+  if (ta) ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 function setBoxMode(on, shouldSave = true) {
@@ -114,7 +204,7 @@ function setBoxMode(on, shouldSave = true) {
   document.getElementById('boxEditor').style.display = boxMode ? 'flex' : 'none';
   if (boxMode) {
     renderBoxEditor();
-    activeInput = document.querySelectorAll('#boxEditor .col-box-input')[Math.max(0, openBox)] || els.text;
+    activeInput = (openKey && boxInput(...openKey.split(':'))) || boxInput(0, 0) || els.text;
   } else {
     activeInput = els.text;
   }
@@ -215,44 +305,50 @@ function makeLineEl(line) {
 }
 
 function runBoxLayout(opts) {
-  const { content } = createSheet(opts);
-  content.classList.add('cs-box-layout');
-  content.style.gap = opts.gap;
+  colFit = [];
+  let firstCol = null;
 
-  const colEls = [];
-  for (let k = 0; k < cols; k++) {
-    const colEl = document.createElement('div');
-    colEl.className = 'cs-box-col';
-    content.appendChild(colEl);
-    colEls.push(colEl);
-  }
+  boxPages.forEach((pg, p) => {
+    const { content } = createSheet(opts);
+    content.classList.add('cs-box-layout');
+    content.style.gap = opts.gap;
+    colFit[p] = [];
 
-  for (let k = 0; k < cols; k++) {
-    const colEl = colEls[k];
-    const text = colTexts[k] || '';
-    colFit[k] = { fit: 0, cut: 0 };
-    if (!text) continue;
-
-    const lines = text.split('\n');
-    let fit = lines.length;
-    for (let i = 0; i < lines.length; i++) {
-      const p = makeLineEl(lines[i]);
-      colEl.appendChild(p);
-      if (colEl.scrollHeight > colEl.clientHeight + 1) {
-        p.remove();
-        fit = i;
-        break;
-      }
+    for (let k = 0; k < cols; k++) {
+      const colEl = document.createElement('div');
+      colEl.className = 'cs-box-col';
+      content.appendChild(colEl);
+      if (!firstCol) firstCol = colEl;
     }
-    colFit[k] = { fit, cut: lines.slice(fit).filter((l) => l.trim()).length };
-  }
 
-  if (!hasContent()) {
-    colEls[0].innerHTML =
+    const colEls = content.querySelectorAll('.cs-box-col');
+    for (let k = 0; k < cols; k++) {
+      const colEl = colEls[k];
+      const text = pg[k] || '';
+      colFit[p][k] = { fit: 0, cut: 0 };
+      if (!text) continue;
+
+      const lines = text.split('\n');
+      let fit = lines.length;
+      for (let i = 0; i < lines.length; i++) {
+        const el = makeLineEl(lines[i]);
+        colEl.appendChild(el);
+        if (colEl.scrollHeight > colEl.clientHeight + 1) {
+          el.remove();
+          fit = i;
+          break;
+        }
+      }
+      colFit[p][k] = { fit, cut: lines.slice(fit).filter((l) => l.trim()).length };
+    }
+  });
+
+  if (!hasContent() && firstCol) {
+    firstCol.innerHTML =
       "<p style='color:#ccc; text-align:center; margin-top:50px;'>Open a column box in the Write tab and start typing...</p>";
   }
 
-  els.pc.innerText = 'Pages: 1';
+  els.pc.innerText = `Pages: ${boxPages.length}`;
   updateBoxInfo();
 }
 
@@ -322,11 +418,13 @@ els.text.addEventListener('input', schedulePreview);
 
 function getEditTarget() {
   if (!boxMode) return els.text;
-  const boxes = document.querySelectorAll('#boxEditor .col-box-input');
-  let idx = Array.prototype.indexOf.call(boxes, activeInput);
-  if (idx < 0) idx = Math.max(0, openBox);
-  if (openBox !== idx) toggleBox(idx);
-  return boxes[idx];
+  let ta = activeInput && activeInput.classList && activeInput.classList.contains('col-box-input')
+    && document.body.contains(activeInput) ? activeInput : null;
+  if (!ta) ta = (openKey && boxInput(...openKey.split(':'))) || boxInput(0, 0);
+  if (!ta) return null;
+  const key = ta.closest('.col-box').dataset.key;
+  if (openKey !== key) toggleBox(key);
+  return ta;
 }
 
 function wrapText(tag) {
@@ -356,7 +454,7 @@ function insertText(str) {
 function clearText() {
   if (confirm('Are you sure you want to clear all notes?')) {
     els.text.value = '';
-    colTexts = ['', '', '', ''];
+    boxPages = [newBoxPage()];
     if (boxMode) renderBoxEditor();
     insertedImages = {};
     imgCounter = 0;
@@ -617,7 +715,7 @@ function saveState() {
     insertedImages: insertedImages,
     imgCounter: imgCounter,
     boxMode: boxMode,
-    colTexts: colTexts
+    boxPages: boxPages
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -633,8 +731,11 @@ function loadState() {
     const state = JSON.parse(saved);
     if (state.text !== undefined) els.text.value = state.text;
     if (state.font) document.getElementById('fontFamily').value = state.font;
-    if (Array.isArray(state.colTexts)) {
-      colTexts = [0, 1, 2, 3].map((i) => (typeof state.colTexts[i] === 'string' ? state.colTexts[i] : ''));
+    const cleanPage = (pg) => [0, 1, 2, 3].map((i) => (Array.isArray(pg) && typeof pg[i] === 'string' ? pg[i] : ''));
+    if (Array.isArray(state.boxPages) && state.boxPages.length) {
+      boxPages = state.boxPages.map(cleanPage);
+    } else if (Array.isArray(state.colTexts)) {
+      boxPages = [cleanPage(state.colTexts)];
     }
     if (state.cols) setColumns(state.cols, false);
     if (state.boxMode) setBoxMode(true, false);
