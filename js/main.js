@@ -100,11 +100,13 @@ initSourceJump();
 initPrintEvents();
 applyZoom();
 
-window.addEventListener('load', () => {
-  // short delay so web fonts settle before the first measurement
-  setTimeout(() => {
-    loadState();
-    renderNow();
-  }, 100);
+// A web font (Inter, Roboto Mono) only downloads once a page uses it, and the layout
+// measured with the fallback font is wrong (page breaks, "words cut"): measure again.
+document.fonts?.addEventListener('loadingdone', () => renderNow());
+
+window.addEventListener('load', async () => {
   initMobileTypingMode();
+  loadState();
+  if (document.fonts?.ready) await document.fonts.ready;
+  renderNow();
 });

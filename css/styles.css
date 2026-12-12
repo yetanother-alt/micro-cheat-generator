@@ -692,3 +692,33 @@ input[type="range"]::-webkit-slider-runnable-track {
     background: none !important;
   }
 }
+
+/* Shown when notes could not be fully saved to localStorage */
+#saveWarning {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  max-width: min(90vw, 520px);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+@media (min-width: 768px) {
+  #saveWarning {
+    bottom: 20px;
+  }
+}
+
+@media print {
+  #saveWarning {
+    display: none !important;
+  }
+}

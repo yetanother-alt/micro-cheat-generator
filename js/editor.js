@@ -25,25 +25,35 @@ function getEditTarget() {
   return ta;
 }
 
-function replaceSelection(ta, str, caret) {
-  ta.value = ta.value.substring(0, ta.selectionStart) + str + ta.value.substring(ta.selectionEnd);
-  if (caret !== undefined) ta.selectionStart = ta.selectionEnd = caret;
+/** Replaces the selection with `str` as a native edit, so Ctrl+Z can undo it. Leaves the caret after it. */
+function replaceSelection(ta, str) {
   ta.focus();
+  // execCommand is deprecated but still the only way to keep the textarea's undo history
+  if (document.execCommand?.('insertText', false, str)) return; // fires 'input' itself
+  ta.setRangeText(str, ta.selectionStart, ta.selectionEnd, 'end');
   ta.dispatchEvent(new Event('input'));
 }
 
-/** Wraps the selected text in [TAG]...[/TAG]. */
+/** Wraps the selected text in [TAG]...[/TAG], line by line (tags can't span lines). */
 export function wrapText(tag) {
   const ta = getEditTarget();
   if (!ta) return;
   const selected = ta.value.substring(ta.selectionStart, ta.selectionEnd);
   if (!selected) return;
-  replaceSelection(ta, `[${tag}]${selected}[/${tag}]`);
+  const wrapped = selected
+    .split('\n')
+    .map((line) => {
+      // keep surrounding spaces outside the tags; leave blank lines alone
+      const m = line.match(/^(\s*)(.*?)(\s*)$/);
+      return m[2] ? `${m[1]}[${tag}]${m[2]}[/${tag}]${m[3]}` : line;
+    })
+    .join('\n');
+  replaceSelection(ta, wrapped);
 }
 
 /** Inserts `str` at the cursor (replacing any selection). */
 export function insertText(str) {
   const ta = getEditTarget();
   if (!ta) return;
-  replaceSelection(ta, str, ta.selectionStart + str.length);
+  replaceSelection(ta, str);
 }

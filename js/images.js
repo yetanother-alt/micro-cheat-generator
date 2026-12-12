@@ -9,14 +9,42 @@ function setEmptyHintVisible(visible) {
   if (els.imgListEmpty) els.imgListEmpty.style.display = visible ? 'block' : 'none';
 }
 
-/** Reads a file as a data URL and measures its natural size (0 x 0 if it can't be decoded). */
+// Images are stored as data URLs in localStorage (~5 MB in total), so big photos are
+// scaled down. 1600px is ~200 dpi across a full A4 text width: still sharp when printed.
+const MAX_IMG_SIDE = 1600;
+const KEEP_ORIGINAL_BYTES = 150 * 1024;
+
+/** Re-encodes the image smaller (WebP keeps transparency); returns null if that doesn't help. */
+function shrinkImage(probe, src) {
+  const w = probe.naturalWidth;
+  const h = probe.naturalHeight;
+  const scale = Math.min(1, MAX_IMG_SIDE / Math.max(w, h));
+  if (scale === 1 && src.length < KEEP_ORIGINAL_BYTES) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  canvas.getContext('2d').drawImage(probe, 0, 0, canvas.width, canvas.height);
+  const out = canvas.toDataURL('image/webp', 0.85);
+  // browsers without WebP encoding fall back to PNG, which can be bigger than the original
+  return out.length < src.length ? { src: out, width: canvas.width, height: canvas.height } : null;
+}
+
+/** Reads a file as a (possibly downscaled) data URL with its size (0 x 0 if it can't be decoded). */
 function readImage(file) {
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = () => {
       const src = reader.result;
       const probe = new Image();
-      probe.onload = () => resolve({ src, width: probe.naturalWidth, height: probe.naturalHeight });
+      probe.onload = () => {
+        let small = null;
+        try {
+          small = shrinkImage(probe, src);
+        } catch (e) {
+          // keep the original if the canvas can't encode it
+        }
+        resolve(small || { src, width: probe.naturalWidth, height: probe.naturalHeight });
+      };
       probe.onerror = () => resolve({ src, width: 0, height: 0 });
       probe.src = src;
     };
@@ -63,8 +91,19 @@ export function createImageControl(tag, id, src, scale = 1) {
   els.imgList.appendChild(div);
 }
 
+/** Deletes every `tag` from the flow text and the column boxes, so it doesn't print as text. */
+function removeTagFromText(tag) {
+  const strip = (s) => s.split(tag).join('');
+  if (els.text.value.includes(tag)) els.text.value = strip(els.text.value);
+  state.boxPages.forEach((pg) => pg.forEach((t, k) => (pg[k] = strip(t))));
+  els.boxEditor.querySelectorAll('.col-box-input').forEach((ta) => {
+    if (ta.value.includes(tag)) ta.value = strip(ta.value);
+  });
+}
+
 function removeImage(tag, controlEl) {
   delete state.images[tag];
+  removeTagFromText(tag);
   controlEl.remove();
   if (Object.keys(state.images).length === 0) setEmptyHintVisible(true);
   schedulePreview();

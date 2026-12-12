@@ -22,9 +22,34 @@ export function saveState() {
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    showSaveWarning(null);
+    return;
   } catch (e) {
-    // ignore storage quota errors (e.g. large embedded images)
+    // usually the storage quota (~5 MB), filled by embedded images
   }
+  // the text matters most: keep it saved even if the images don't fit
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...data, insertedImages: {} }));
+    showSaveWarning('Browser storage is full: your text is saved, but images will be lost on reload. Remove some images.');
+  } catch (e) {
+    showSaveWarning('Could not save your notes in this browser. Copy your text somewhere safe before closing the page.');
+  }
+}
+
+/** Shows (or with null, hides) a banner about a failed save. */
+function showSaveWarning(msg) {
+  let el = document.getElementById('saveWarning');
+  if (!msg) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'saveWarning';
+    el.setAttribute('role', 'alert');
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
 }
 
 /** Sets a range input and its "10mm"-style label. */
