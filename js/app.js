@@ -155,13 +155,13 @@ function removeBoxPage(p) {
 function updateBoxInfo() {
   document.querySelectorAll('#boxEditor .col-box').forEach((box) => {
     const [p, k] = box.dataset.key.split(':').map(Number);
-    const info = (colFit[p] && colFit[p][k]) || { fit: 0, cut: 0 };
+    const info = (colFit[p] && colFit[p][k]) || { pos: 0, cut: 0 };
     const text = (boxPages[p] && boxPages[p][k]) || '';
     const lineCount = text ? text.split('\n').length : 0;
     const infoEl = box.querySelector('.col-box-info');
     box.classList.toggle('has-overflow', info.cut > 0);
     if (info.cut > 0) {
-      const n = `${info.cut} line${info.cut > 1 ? 's' : ''}`;
+      const n = `${info.cut} word${info.cut > 1 ? 's' : ''}`;
       infoEl.textContent = `${n} cut`;
       box.querySelector('.col-box-overflow-msg').textContent = `${n} don't fit in this column and won't print.`;
     } else {
@@ -170,17 +170,27 @@ function updateBoxInfo() {
   });
 }
 
+// info.pos is the character offset in the column text where the overflow starts
+// (it can be in the middle of a line). Formatting tags open at the cut are closed in
+// the kept part and reopened in the rest.
 function splitOverflow(p, k) {
   const info = colFit[p] && colFit[p][k];
   if (!info || info.cut === 0) return null;
-  const lines = (boxPages[p][k] || '').split('\n');
-  return { kept: lines.slice(0, info.fit), rest: lines.slice(info.fit) };
+  const text = boxPages[p][k] || '';
+  const lineStart = text.lastIndexOf('\n', info.pos - 1) + 1;
+  let lineEnd = text.indexOf('\n', info.pos);
+  if (lineEnd < 0) lineEnd = text.length;
+  const line = text.slice(lineStart, lineEnd);
+  const open = openTagsAt(line, info.pos - lineStart);
+  const kept = text.slice(0, info.pos).replace(/\s+$/, '') + closeTags(open);
+  const rest = openTags(open) + text.slice(info.pos).replace(/^\s+/, '');
+  return { kept, rest };
 }
 
 function trimOverflow(p, k) {
   const parts = splitOverflow(p, k);
   if (!parts) return;
-  boxPages[p][k] = parts.kept.join('\n');
+  boxPages[p][k] = parts.kept;
   const ta = boxInput(p, k);
   if (ta) ta.value = boxPages[p][k];
   schedulePreview();
@@ -189,12 +199,10 @@ function trimOverflow(p, k) {
 function moveOverflowToNextPage(p, k) {
   const parts = splitOverflow(p, k);
   if (!parts) return;
-  // drop blank lines at the cut point so the next page starts with text
-  while (parts.rest.length && !parts.rest[0].trim()) parts.rest.shift();
-  boxPages[p][k] = parts.kept.join('\n');
+  boxPages[p][k] = parts.kept;
   if (p + 1 >= boxPages.length) boxPages.push(newBoxPage());
   const next = boxPages[p + 1][k] || '';
-  boxPages[p + 1][k] = parts.rest.join('\n') + (next ? '\n' + next : '');
+  boxPages[p + 1][k] = parts.rest + (next ? '\n' + next : '');
   openKey = `${p + 1}:${k}`;
   renderBoxEditor();
   schedulePreview();
@@ -292,8 +300,93 @@ function createSheet(opts) {
   return { page, content };
 }
 
-function makeLineEl(line, lineIdx) {
-  let htmlLine = parseLineToHTML(line);
+// ---------- Word-level splitting of long lines ----------
+const PAIR_TAG_RE = /\[(\/?)(B|HL|RED|BLUE)\]/g;
+const ANY_TAG_RE = /\[(?:\/?(?:B|HL|RED|BLUE)|IMG:\d+)\]|---/g;
+
+// formatting tags still open at `pos` in a line (outermost first)
+function openTagsAt(line, pos) {
+  const stack = [];
+  let m;
+  PAIR_TAG_RE.lastIndex = 0;
+  while ((m = PAIR_TAG_RE.exec(line)) && m.index < pos) {
+    if (m[1]) {
+      const i = stack.lastIndexOf(m[2]);
+      if (i >= 0) stack.splice(i, 1);
+    } else {
+      stack.push(m[2]);
+    }
+  }
+  return stack;
+}
+
+const openTags = (stack) => stack.map((t) => `[${t}]`).join('');
+const closeTags = (stack) => stack.slice().reverse().map((t) => `[/${t}]`).join('');
+
+function countWords(text) {
+  return text.replace(PAIR_TAG_RE, ' ').split(/\s+/).filter(Boolean).length;
+}
+
+// source of line[start, end) with formatting tags balanced, so a piece renders like the full line
+function lineSegment(line, start, end) {
+  return openTags(openTagsAt(line, start)) + line.slice(start, end) + closeTags(openTagsAt(line, end));
+}
+
+function skipSpaces(line, pos) {
+  while (pos < line.length && /\s/.test(line[pos])) pos++;
+  return pos;
+}
+
+// Largest end (> start) such that line[start, end) rendered into `el` still fits().
+// Breaks at word boundaries; if not even one word fits and allowCharBreak is set,
+// breaks inside the word (never inside a tag). Returns start if nothing fits.
+function fitLinePiece(el, line, start, fits, allowCharBreak) {
+  const tryEnd = (end) => {
+    el.innerHTML = parseLineToHTML(lineSegment(line, start, end)) || '<br>';
+    return fits();
+  };
+  const search = (cands) => {
+    let lo = 0;
+    let hi = cands.length - 1;
+    let best = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (tryEnd(cands[mid])) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best >= 0 ? cands[best] : start;
+  };
+
+  const words = [];
+  for (let i = start + 1; i < line.length; i++) {
+    if (/\s/.test(line[i]) && !/\s/.test(line[i - 1])) words.push(i);
+  }
+  words.push(line.length);
+  let end = search(words);
+
+  if (end === start && allowCharBreak) {
+    const inTag = new Set();
+    let m;
+    ANY_TAG_RE.lastIndex = 0;
+    while ((m = ANY_TAG_RE.exec(line))) {
+      for (let j = m.index + 1; j < m.index + m[0].length; j++) inTag.add(j);
+    }
+    const chars = [];
+    for (let i = start + 1; i <= words[0]; i++) if (!inTag.has(i)) chars.push(i);
+    end = search(chars);
+  }
+
+  el.innerHTML = parseLineToHTML(lineSegment(line, start, end)) || '<br>';
+  return end;
+}
+
+function makeLineEl(line, lineIdx, start = 0, end = line.length) {
+  const src = start === 0 && end === line.length ? line : lineSegment(line, start, end);
+  let htmlLine = parseLineToHTML(src);
   if (htmlLine.trim() === '') htmlLine = '<br>';
 
   const p = document.createElement('div');
@@ -303,6 +396,7 @@ function makeLineEl(line, lineIdx) {
   p.style.minHeight = '1em';
   p.innerHTML = htmlLine;
   p.dataset.line = lineIdx;
+  if (start > 0) p.dataset.off = start;
   p.querySelectorAll('img').forEach((img) => {
     if (!img.complete) {
       img.addEventListener('load', schedulePreview, { once: true });
@@ -333,21 +427,26 @@ function runBoxLayout(opts) {
     for (let k = 0; k < cols; k++) {
       const colEl = colEls[k];
       const text = pg[k] || '';
-      colFit[p][k] = { fit: 0, cut: 0 };
+      colFit[p][k] = { pos: text.length, cut: 0 };
       if (!text) continue;
 
+      const fits = () => colEl.scrollHeight <= colEl.clientHeight + 1;
       const lines = text.split('\n');
-      let fit = lines.length;
+      let pos = text.length;
+      let lineStart = 0;
       for (let i = 0; i < lines.length; i++) {
         const el = makeLineEl(lines[i], i);
         colEl.appendChild(el);
-        if (colEl.scrollHeight > colEl.clientHeight + 1) {
-          el.remove();
-          fit = i;
+        if (!fits()) {
+          // keep as many words of this line as fit, cut the rest
+          const end = fitLinePiece(el, lines[i], 0, fits, colEl.childNodes.length === 1);
+          if (end === 0) el.remove();
+          pos = lineStart + end;
           break;
         }
+        lineStart += lines[i].length + 1;
       }
-      colFit[p][k] = { fit, cut: lines.slice(fit).filter((l) => l.trim()).length };
+      colFit[p][k] = { pos, cut: countWords(text.slice(pos)) };
     }
 
     // drag handle on each column (added after measuring so it never affects fitting)
@@ -408,21 +507,31 @@ function runPaginator() {
   }
 
   const lines = text.split('\n');
+  const fits = () => currentContent.scrollWidth <= maxW && currentContent.scrollHeight <= maxH;
   for (let i = 0; i < lines.length; i++) {
-    const p = makeLineEl(lines[i], i);
-    currentContent.appendChild(p);
+    const line = lines[i];
+    let start = 0;
+    // a long line (e.g. one huge paragraph) is split word by word across pages
+    for (;;) {
+      const p = makeLineEl(line, i, start);
+      currentContent.appendChild(p);
+      if (fits()) break;
 
-    if (currentContent.scrollWidth > maxW || currentContent.scrollHeight > maxH) {
-      p.remove();
-      if (currentContent.childNodes.length === 0) {
-        currentContent.appendChild(p);
-        if (i < lines.length - 1) {
-          createNewPage();
+      const alone = currentContent.childNodes.length === 1;
+      const end = fitLinePiece(p, line, start, fits, alone);
+      if (end === start) {
+        if (alone) {
+          // nothing fits even on an empty page: keep it whole, as before
+          p.innerHTML = makeLineEl(line, i, start).innerHTML;
+          break;
         }
-      } else {
+        p.remove();
         createNewPage();
-        currentContent.appendChild(p);
+        continue;
       }
+      start = skipSpaces(line, end);
+      if (start >= line.length) break;
+      createNewPage();
     }
   }
   els.pc.innerText = `Pages: ${pageCount}`;
@@ -510,15 +619,17 @@ function jumpToSource(fromTouch) {
   if (!ta) return;
 
   const lines = ta.value.split('\n');
-  const line = lines[lineIdx];
-  if (line === undefined) return;
-  let lineStart = 0;
+  if (lines[lineIdx] === undefined) return;
+  // a preview line can be just a piece of a long source line (split at a page/column end)
+  const off = Number(lineEl.dataset.off) || 0;
+  const line = lines[lineIdx].slice(off);
+  let lineStart = off;
   for (let i = 0; i < lineIdx; i++) lineStart += lines[i].length + 1;
 
   let sStart;
   let sEnd;
   const map = plainToSourceMap(line);
-  if (map.length === shown.length && map.every((j, i) => line[j] === shown[i])) {
+  if (map.length >= shown.length && shown.split('').every((ch, i) => line[map[i]] === ch)) {
     sStart = start < map.length ? map[start] : line.length;
     sEnd = end > start ? map[end - 1] + 1 : sStart;
   } else {
