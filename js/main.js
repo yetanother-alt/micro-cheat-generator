@@ -12,17 +12,19 @@
 //   source-jump.js click in preview -> select in editor
 //   ui.js          tabs, mobile view, column buttons, zoom
 //   print.js       PDF export via print dialog
+//   autofit.js     largest font size that fits the pages / columns
 //   storage.js     localStorage save/load
 
 import { $, els, state, isMobile, newBoxPage } from './state.js';
 import { initScheduler, schedulePreview, renderNow } from './scheduler.js';
 import { renderPages } from './layout.js';
 import { renderBoxEditor, setBoxMode } from './box-editor.js';
-import { isEditorInput, trackActiveInput, wrapText, wrapMath, insertText } from './editor.js';
+import { isEditorInput, trackActiveInput, initShortcuts, wrapText, wrapMath, insertText } from './editor.js';
 import { handleImageUpload, resetImages } from './images.js';
 import { initSourceJump } from './source-jump.js';
 import { switchTab, setMobileMode, setColumns, applyZoom, changeZoom, fitWidth } from './ui.js';
 import { downloadPDF, initPrintEvents } from './print.js';
+import { autoFit, updateAutoFitMode } from './autofit.js';
 import { saveState, loadState } from './storage.js';
 
 function clearAll() {
@@ -78,12 +80,19 @@ function bindControls() {
   bindRange('pageMargin', 'marginVal', 'mm');
   bindRange('columnGap', 'gapVal', 'mm');
   $('cutLinesToggle').addEventListener('change', schedulePreview);
-  $('boxModeToggle').addEventListener('change', (e) => setBoxMode(e.target.checked));
+  $('boxModeToggle').addEventListener('change', (e) => {
+    setBoxMode(e.target.checked);
+    updateAutoFitMode();
+  });
 
   // style tab
   $('fontFamily').addEventListener('change', schedulePreview);
   bindRange('fontSize', 'fontSizeVal', 'pt');
   bindRange('lineHeight');
+  $('autoFitBtn').addEventListener('click', autoFit);
+  $('fitPages').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') autoFit();
+  });
 
   // preview
   $('fitWidthChip').addEventListener('click', fitWidth);
@@ -99,6 +108,7 @@ function bindControls() {
 initScheduler({ render: renderPages, save: saveState });
 bindControls();
 trackActiveInput();
+initShortcuts();
 initSourceJump();
 initPrintEvents();
 applyZoom();
@@ -109,7 +119,12 @@ document.fonts?.addEventListener('loadingdone', () => renderNow());
 
 window.addEventListener('load', async () => {
   initMobileTypingMode();
+  // offline support (sw.js); service workers need http(s), not file://
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
   loadState();
+  updateAutoFitMode();
   if (document.fonts?.ready) await document.fonts.ready;
   renderNow();
 });

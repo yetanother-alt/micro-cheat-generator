@@ -94,9 +94,32 @@ function createAddPageButton() {
 export function renderBoxEditor() {
   clampOpenKey();
   els.boxEditor.innerHTML = '';
+  const note = document.createElement('div');
+  note.className = 'hidden-cols-note';
+  els.boxEditor.appendChild(note);
   state.boxPages.forEach((_, p) => els.boxEditor.appendChild(createPageSection(p)));
   els.boxEditor.appendChild(createAddPageButton());
   updateBoxInfo();
+  updateHiddenColsNote();
+}
+
+/** Text in columns beyond the current column count is kept but not shown or printed: say so. */
+function updateHiddenColsNote() {
+  const hidden = [];
+  if (state.boxMode) {
+    state.boxPages.forEach((pg, p) => {
+      for (let k = state.cols; k < pg.length; k++) if (pg[k].trim()) hidden.push(`column ${k + 1} of page ${p + 1}`);
+    });
+  }
+  const where = hidden.length > 3 ? `${hidden.length} hidden columns` : hidden.join(', ');
+  const maxCol = Math.max(...state.boxPages.flatMap((pg) => pg.map((t, k) => (t.trim() ? k + 1 : 0))));
+  const msg = hidden.length
+    ? `Text in ${where} is hidden and won't print with ${state.cols} column${state.cols > 1 ? 's' : ''}. Choose ${maxCol} columns to see it.`
+    : '';
+  document.querySelectorAll('.hidden-cols-note').forEach((el) => {
+    el.textContent = msg;
+    el.style.display = msg ? '' : 'none';
+  });
 }
 
 /** Refresh each box header ("12 lines" / "5 words cut") from the last layout pass. */
@@ -144,6 +167,7 @@ export function setBoxMode(on, shouldSave = true) {
   } else {
     state.activeInput = els.text;
   }
+  updateHiddenColsNote();
   if (shouldSave) schedulePreview();
 }
 

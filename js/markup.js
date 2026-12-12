@@ -1,5 +1,6 @@
-// The note markup: [B] [HL] [RED] [BLUE] [SUP] [SUB] formatting tags, [IMG:n] images, --- dividers,
-// "# ", "## ", "### " heading lines and KaTeX math: $inline$ and $$display$$.
+// The note markup: [B] [HL] [RED] [BLUE] [SUP] [SUB] formatting tags, [IMG:n] images,
+// "---" dividers and "# ", "## ", "### " headings (both only at the start of a line)
+// and KaTeX math: $inline$ and $$display$$.
 // Converts source lines to HTML and helps split lines without breaking tags.
 
 import { state, clamp } from './state.js';
@@ -21,12 +22,20 @@ const PAIR_TAG_RE = new RegExp(`\\[(\\/?)(${PAIR_TAGS.join('|')})\\]`, 'g');
 const MATH_SRC = String.raw`\$\$[^$]+?\$\$|\$(?=[^\s$])[^$]*?[^\s$\\]\$(?!\d)`;
 const MATH_RE = new RegExp(MATH_SRC, 'g');
 const HEADING_RE = /^(#{1,3}) (?=\S)/;
+const DIVIDER_RE = /^---/; // "1990---2000" is not a divider
 
 // Everything that is not shown as-is in the preview (and must never be split).
+// The heading and divider parts only count at the start of a line.
 const ANY_TAG_RE = new RegExp(
-  `^#{1,3} (?=\\S)|${MATH_SRC}|\\[(?:\\/?(?:${PAIR_TAGS.join('|')})|IMG:\\d+)\\]|---`,
+  `^#{1,3} (?=\\S)|^---|${MATH_SRC}|\\[(?:\\/?(?:${PAIR_TAGS.join('|')})|IMG:\\d+)\\]`,
   'g'
 );
+const LINE_START_RE = /^(?:#|-)/;
+
+/** ANY_TAG_RE matches; `atStart` false = the text is a piece from the middle of a line (no heading / divider). */
+function tagMatches(text, atStart) {
+  return [...text.matchAll(ANY_TAG_RE)].filter((m) => atStart || m.index > 0 || !LINE_START_RE.test(m[0]));
+}
 
 export const clampImgScale = (scale) => clamp(Number(scale) || 1, 0.2, 1);
 
@@ -71,20 +80,27 @@ function mathHTML(src) {
   return html;
 }
 
-export function parseLineToHTML(line) {
+/** HTML for a source line; `atStart` false = a piece from the middle of a line (no heading / divider). */
+export function parseLineToHTML(line, atStart = true) {
+  // a leading divider is swapped for a placeholder so the tag replacements can't touch it
+  let divider = false;
+  if (atStart) {
+    line = line.replace(HEADING_RE, '');
+    if (DIVIDER_RE.test(line)) {
+      divider = true;
+      line = line.slice(3);
+    }
+  }
   // math is rendered first and protected from the other replacements by placeholders
   const math = [];
-  let html = line
-    .replace(HEADING_RE, '')
-    .replace(MATH_RE, (m) => `\u0001${math.push(mathHTML(m)) - 1}\u0001`);
+  let html = line.replace(MATH_RE, (m) => `\u0001${math.push(mathHTML(m)) - 1}\u0001`);
 
   html = escapeHtml(html);
   for (const tag of PAIR_TAGS) {
     const [open, close] = TAG_HTML[tag];
     html = html.replace(new RegExp(`\\[${tag}\\](.*?)\\[\\/${tag}\\]`, 'g'), `${open}$1${close}`);
   }
-  return html
-    .replace(/---/g, '<hr class="cs-divider">')
+  return (divider ? '<hr class="cs-divider">' : '') + html
     .replace(/\[IMG:(\d+)\]/g, imageHTML)
     .replace(/\u0001(\d+)\u0001/g, (_, i) => math[i]);
 }
@@ -129,17 +145,17 @@ export function skipSpaces(line, pos) {
 /** Positions strictly inside a tag (a line must never be split there). */
 export function tagInteriorPositions(line) {
   const inside = new Set();
-  for (const m of line.matchAll(ANY_TAG_RE)) {
+  for (const m of tagMatches(line, true)) {
     for (let j = m.index + 1; j < m.index + m[0].length; j++) inside.add(j);
   }
   return inside;
 }
 
 /** map[i] = index in the source line of the i-th visible character (tags are invisible in the preview). */
-export function plainToSourceMap(line) {
+export function plainToSourceMap(line, atStart = true) {
   const map = [];
   let last = 0;
-  for (const m of line.matchAll(ANY_TAG_RE)) {
+  for (const m of tagMatches(line, atStart)) {
     for (let j = last; j < m.index; j++) map.push(j);
     last = m.index + m[0].length;
   }

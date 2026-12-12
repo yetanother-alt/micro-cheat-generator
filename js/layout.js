@@ -64,7 +64,7 @@ function createSheet(opts) {
 /** One preview line for source line `lineIdx` (or the piece [start, end) of it). */
 function makeLineEl(line, lineIdx, start = 0, end = line.length) {
   const src = start === 0 && end === line.length ? line : lineSegment(line, start, end);
-  const html = parseLineToHTML(src);
+  const html = parseLineToHTML(src, start === 0);
 
   const el = document.createElement('div');
   el.className = 'cs-line';
@@ -81,7 +81,7 @@ function makeLineEl(line, lineIdx, start = 0, end = line.length) {
 }
 
 function renderPiece(el, line, start, end) {
-  el.innerHTML = parseLineToHTML(lineSegment(line, start, end)) || '<br>';
+  el.innerHTML = parseLineToHTML(lineSegment(line, start, end), start === 0) || '<br>';
 }
 
 /** Binary search: last candidate for which test() is true, or -1. Assumes test is monotonic. */

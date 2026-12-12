@@ -73,8 +73,8 @@ function visibleRange(lineEl, range) {
 }
 
 /** Maps a visible range to a range in the source line (which also contains markup tags). */
-function toSourceRange(line, shown, start, end) {
-  const map = plainToSourceMap(line);
+function toSourceRange(line, shown, start, end, atStart) {
+  const map = plainToSourceMap(line, atStart);
   if (map.length >= shown.length && shown.split('').every((ch, i) => line[map[i]] === ch)) {
     const sStart = start < map.length ? map[start] : line.length;
     return [sStart, end > start ? map[end - 1] + 1 : sStart];
@@ -118,7 +118,7 @@ function jumpToSource(fromTouch) {
     [sStart, sEnd] = mathRanges(src)[n] || [0, 0];
   } else {
     const { shown, start, end } = visibleRange(lineEl, range);
-    [sStart, sEnd] = toSourceRange(src, shown, start, end);
+    [sStart, sEnd] = toSourceRange(src, shown, start, end, off === 0);
   }
 
   if (isMobile()) setMobileMode('tabs');

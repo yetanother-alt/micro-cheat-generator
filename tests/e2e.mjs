@@ -4,7 +4,7 @@
 //   npm install && npm test
 //
 // Set CHROME_PATH to use an installed Chrome/Chromium instead of Puppeteer's own.
-// KaTeX and the web fonts load from their CDNs, so the tests need internet access.
+// The web fonts come from Google Fonts, so the tests need internet access.
 import puppeteer from 'puppeteer';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -13,9 +13,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
-const server = http
-  .createServer((req, res) => {
+const types = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'
+};
+
+/** Serves the repo on a free port. Each server is its own origin (own storage and service worker). */
+async function startServer() {
+  const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(req.url.split('?')[0]);
     const p = path.join(root, rel === '/' ? 'index.html' : rel);
     fs.readFile(p, (err, data) => {
@@ -23,9 +27,15 @@ const server = http
       res.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream' });
       res.end(data);
     });
-  })
-  .listen(0);
-const URL = `http://localhost:${server.address().port}/`;
+  });
+  await new Promise((r) => server.listen(0, r));
+  return {
+    url: `http://localhost:${server.address().port}/`,
+    close: () => { server.closeAllConnections(); server.close(); }
+  };
+}
+const server = await startServer();
+const URL = server.url;
 
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH || undefined,
@@ -46,6 +56,7 @@ async function openApp({ blockKatex = false } = {}) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   if (blockKatex) {
+    await page.setBypassServiceWorker(true); // the service worker would serve KaTeX from its cache
     await page.setRequestInterception(true);
     page.on('request', (r) => (r.url().includes('katex') ? r.abort() : r.continue()));
   }
@@ -153,11 +164,13 @@ console.log('\n# 1 + 5: images, storage quota');
   });
   await page.focus('#textInput');
   await page.keyboard.type('!');
+  await rendered(page); // saving is debounced like rendering
   let banner = await page.$eval('#saveWarning', (b) => b.textContent).catch(() => null);
   check('warning banner when storage is full', banner?.includes('text is saved'), banner);
   check('text still saved without images', (await saved(page)).text.endsWith('!'));
   await page.evaluate(() => { Storage.prototype.setItem = window.__set; });
   await page.keyboard.type('?');
+  await rendered(page);
   check('banner hides after a good save', !(await page.$('#saveWarning')));
   check('no page errors', errors.length === 0, errors.join(' | '));
   await page.close();
@@ -319,6 +332,217 @@ console.log('\n# KaTeX unavailable (offline)');
   const raw = await page.$eval('#pdfExportWrap .cs-math', (m) => m.textContent).catch(() => null);
   check('formula falls back to raw LaTeX', raw === 'E = mc^2', raw);
   check('no JS errors (only blocked requests)', errors.every((e) => /Failed to load resource|ERR_FAILED/.test(e)), errors.join(' | '));
+  await page.close();
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n# Dividers, saving, hidden columns');
+{
+  const { page, errors } = await openApp();
+  await setText(page, '---\n1990---2000\n--- Chemistry\nx');
+  await rendered(page);
+  const d = await page.$$eval('#pdfExportWrap .cs-line', (ls) => ls.map((l) => ({ hr: l.querySelectorAll('hr').length, text: l.textContent })));
+  check('a "---" line is a divider', d[0].hr === 1);
+  check('"1990---2000" stays text', d[1].hr === 0 && d[1].text === '1990---2000', JSON.stringify(d[1]));
+  check('"--- Chemistry" is a divider then text', d[2].hr === 1 && d[2].text === ' Chemistry', JSON.stringify(d[2]));
+  const pieces = await page.evaluate(async () => {
+    const m = await import('./js/markup.js');
+    return {
+      heading: m.parseLineToHTML('# not a heading', false),
+      divider: m.parseLineToHTML('--- not a divider', false),
+      map: m.plainToSourceMap('# ab', false).length
+    };
+  });
+  check('a piece from mid-line never becomes a heading or divider',
+    pieces.heading === '# not a heading' && pieces.divider === '--- not a divider' && pieces.map === 4, JSON.stringify(pieces));
+
+  // saving is debounced, and flushed when the page is hidden
+  await setText(page, 'first');
+  await rendered(page);
+  await page.focus('#textInput');
+  await page.keyboard.type('X');
+  const early = (await saved(page)).text;
+  await rendered(page);
+  check('typing is saved after a short delay', early === 'first' && (await saved(page)).text === 'firstX', `${early} / ${(await saved(page)).text}`);
+  await page.keyboard.type('Y');
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  check('pending save is written when the page is closed', (await saved(page)).text === 'firstXY');
+
+  // box mode: text in columns beyond the column count
+  await page.click('[data-tab="layout"]');
+  await page.click('#boxModeToggle');
+  await page.click('[data-cols="4"]');
+  await page.click('[data-tab="write"]');
+  await page.click('.col-box[data-key="0:3"] .col-box-head');
+  await page.$eval('.col-box[data-key="0:3"] .col-box-input', (t) => { t.value = 'col four'; t.dispatchEvent(new Event('input')); });
+  await page.click('[data-tab="layout"]');
+  await page.click('[data-cols="2"]');
+  const note = await page.$eval('#tab-layout .hidden-cols-note', (n) => ({ shown: n.style.display !== 'none', text: n.textContent }));
+  check('note about hidden column text', note.shown && note.text.includes('column 4 of page 1') && note.text.includes('Choose 4 columns'), JSON.stringify(note));
+  check('same note in the column boxes', await page.$eval('#boxEditor .hidden-cols-note', (n) => n.style.display !== 'none'));
+  await page.click('[data-cols="4"]');
+  check('note hidden when all columns are shown', await page.$eval('#tab-layout .hidden-cols-note', (n) => n.style.display === 'none'));
+  await page.click('[data-cols="2"]');
+  await page.click('#boxModeToggle');
+  check('note hidden outside box mode', await page.$eval('#tab-layout .hidden-cols-note', (n) => n.style.display === 'none'));
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n# Keyboard shortcuts');
+{
+  const { page, errors } = await openApp();
+  const press = async (key, shift = false) => {
+    await page.keyboard.down('Control');
+    if (shift) await page.keyboard.down('Shift');
+    await page.keyboard.press(key);
+    if (shift) await page.keyboard.up('Shift');
+    await page.keyboard.up('Control');
+  };
+  const cases = [
+    ['b', false, '[B]word[/B]'],
+    ['h', false, '[HL]word[/HL]'],
+    ['Period', false, '[SUP]word[/SUP]'],
+    ['Comma', false, '[SUB]word[/SUB]'],
+    ['m', false, '$word$'],
+    ['m', true, '$$word$$']
+  ];
+  for (const [key, shift, want] of cases) {
+    await setText(page, 'word');
+    await select(page, '#textInput', 0, 4);
+    await press(key, shift);
+    check(`Ctrl+${shift ? 'Shift+' : ''}${key}`, (await value(page)) === want, await value(page));
+  }
+  await setText(page, 'ab');
+  await select(page, '#textInput', 1, 1);
+  await press('b');
+  await page.keyboard.type('X');
+  check('Ctrl+B with no selection: caret between the tags', (await value(page)) === 'a[B]X[/B]b', await value(page));
+  await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control');
+  await page.keyboard.down('Control'); await page.keyboard.press('z'); await page.keyboard.up('Control');
+  check('shortcut edits can be undone', (await value(page)) === 'ab', await value(page));
+  await setText(page, 'q');
+  await select(page, '#textInput', 1, 1);
+  await page.click('[data-wrap="RED"]');
+  check('toolbar button with no selection inserts the pair', (await value(page)) === 'q[RED][/RED]' && (await page.$eval('#textInput', (t) => t.selectionStart)) === 6);
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n# Auto-fit');
+{
+  const { page, errors } = await openApp();
+  const pagesNow = () => page.$$eval('#pdfExportWrap .a4-sheet', (s) => s.length);
+  const fontSize = () => page.$eval('#fontSize', (i) => Number(i.value));
+  const fit = async (n) => {
+    await page.$eval('#fitPages', (i, n) => { i.value = n; }, n);
+    await page.click('#autoFitBtn');
+    await page.waitForFunction(() => !document.getElementById('autoFitBtn').disabled);
+    await rendered(page);
+    return page.$eval('#autoFitMsg', (m) => ({ text: m.textContent, warn: m.classList.contains('is-warning') }));
+  };
+  /** One step (0.5pt) larger must not fit any more: the chosen size is the largest. */
+  const largerOverflows = async (limit) => {
+    const size = await fontSize();
+    if (size >= 12) return true;
+    await page.$eval('#fontSize', (i, v) => { i.value = v; i.dispatchEvent(new Event('input')); }, size + 0.5);
+    await rendered(page);
+    const over = (await pagesNow()) > limit;
+    await page.$eval('#fontSize', (i, v) => { i.value = v; i.dispatchEvent(new Event('input')); }, size);
+    await rendered(page);
+    return over;
+  };
+
+  await setText(page, Array.from({ length: 350 }, (_, i) => `line ${i}: some revision notes about topic ${i} with $x^${i % 9}$`).join('\n'));
+  await rendered(page);
+  const before = await pagesNow();
+  await page.click('[data-tab="style"]');
+  let msg = await fit(1);
+  console.log('    ', msg.text); check('fits on 1 page', (await pagesNow()) === 1 && msg.text.startsWith('Fits on 1 page at') && !msg.warn, `${await pagesNow()} pages (was ${before}), ${msg.text}`);
+  check('...at the largest size that fits', await largerOverflows(1), `size ${await fontSize()}`);
+  const small = await fontSize();
+  msg = await fit(3);
+  console.log('    ', msg.text); check('fits on 3 pages with a bigger font', (await pagesNow()) <= 3 && (await fontSize()) > small && (await largerOverflows(3)), `${await fontSize()}pt, ${msg.text}`);
+  check('settings saved', Number((await saved(page)).fontSize) === (await fontSize()));
+
+  await setText(page, Array.from({ length: 9000 }, (_, i) => `a long line of notes number ${i} that will never fit`).join('\n'));
+  msg = await fit(1);
+  console.log('    ', msg.text); check('impossible fit is reported', msg.warn && /needs \d+ pages/.test(msg.text), msg.text);
+  check('...using the smallest settings', (await fontSize()) === 4 && (await page.$eval('#lineHeight', (i) => Number(i.value))) === 0.8);
+
+  // box mode: no words cut
+  await page.$eval('#fontSize', (i) => { i.value = 12; i.dispatchEvent(new Event('input')); });
+  await page.$eval('#lineHeight', (i) => { i.value = 1.1; i.dispatchEvent(new Event('input')); });
+  await page.click('[data-tab="layout"]');
+  await page.click('#boxModeToggle');
+  await page.$eval('.col-box[data-key="0:0"] .col-box-input', (t) => {
+    t.value = Array.from({ length: 150 }, (_, i) => `box line ${i}`).join('\n'); t.dispatchEvent(new Event('input'));
+  });
+  await rendered(page);
+  const cutBefore = await page.$eval('.col-box[data-key="0:0"]', (b) => b.classList.contains('has-overflow'));
+  await page.click('[data-tab="style"]');
+  check('box mode hides the pages input', await page.$eval('#autoFitPagesWrap', (w) => w.style.display === 'none'));
+  msg = await fit(1);
+  const cutAfter = await page.$eval('.col-box[data-key="0:0"]', (b) => b.classList.contains('has-overflow'));
+  console.log('    ', msg.text); check('box mode: no words cut after auto-fit', cutBefore && !cutAfter && msg.text.includes('with no words cut'), msg.text);
+  check('no page errors', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n# Offline (service worker)');
+{
+  // which files the service worker caches on install
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const listed = new Set([...sw.matchAll(/'\.\/([^']*)'/g)].map((m) => m[1]));
+  const walk = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+  const needed = [...walk('js'), ...walk('css'), ...walk('assets'), ...walk('vendor')].filter((f) => !f.endsWith('LICENSE'));
+  const missing = needed.filter((f) => !listed.has(f));
+  check('service worker caches every app file', missing.length === 0, missing.join(', '));
+  check('index.html loads nothing from a CDN except Google Fonts',
+    ![...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/(?:href|src)="(https?:[^"]+)"/g)]
+      .some((m) => !/fonts\.(googleapis|gstatic)\.com/.test(m[1])));
+
+  const own = await startServer(); // own origin, so it gets a fresh service worker
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1400, height: 900 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(own.url, { waitUntil: 'networkidle0' });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 10000 });
+  const swTarget = await browser.waitForTarget((t) => t.type() === 'service_worker' && t.url().startsWith(own.url));
+
+  // go offline: app server down, page and service worker cut off from the network
+  own.close();
+  await page.setOfflineMode(true);
+  const swSession = await swTarget.createCDPSession();
+  await swSession.send('Network.enable');
+  await swSession.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+
+  await page.reload({ waitUntil: 'load' });
+  await sleep(800);
+  await setText(page, '# Offline\nEnergy $E = mc^2$ and $\\mathbb{R}^n$');
+  await rendered(page);
+  const off = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return {
+      app: !!document.querySelector('#pdfExportWrap .cs-h1'),
+      katex: document.querySelectorAll('#pdfExportWrap .katex').length,
+      raw: document.querySelectorAll('#pdfExportWrap .cs-math-raw').length,
+      icons: document.fonts.check('16px remixicon'),
+      mathFont: document.fonts.check('16px KaTeX_Main') && document.fonts.check('16px KaTeX_AMS'),
+      uiFont: document.fonts.check("16px 'Plus Jakarta Sans'")
+    };
+  });
+  check('offline: app loads and renders', off.app, JSON.stringify(off));
+  check('offline: formulas rendered by KaTeX', off.katex === 2 && off.raw === 0, JSON.stringify(off));
+  check('offline: icon and math fonts available', off.icons && off.mathFont, JSON.stringify(off));
+  check('offline: Google Fonts served from cache', off.uiFont, JSON.stringify(off));
+  check('offline: no page errors', errors.length === 0, errors.join(' | '));
   await page.close();
 }
 

@@ -45,13 +45,18 @@ function wrapLines(text, open, close) {
     .join('\n');
 }
 
-/** Wraps the selected text in [TAG]...[/TAG]. */
+/** Wraps the selected text in [TAG]...[/TAG]; with no selection, inserts the pair with the caret between. */
 export function wrapText(tag) {
   const ta = getEditTarget();
   if (!ta) return;
   const selected = ta.value.substring(ta.selectionStart, ta.selectionEnd);
-  if (!selected) return;
-  replaceSelection(ta, wrapLines(selected, `[${tag}]`, `[/${tag}]`));
+  const close = `[/${tag}]`;
+  if (!selected.trim()) {
+    replaceSelection(ta, `[${tag}]${close}`);
+    ta.selectionStart = ta.selectionEnd = ta.selectionStart - close.length;
+    return;
+  }
+  replaceSelection(ta, wrapLines(selected, `[${tag}]`, close));
 }
 
 /** Wraps the selection in $...$ (or $$...$$ for display math); with no selection, puts the caret between them. */
@@ -63,6 +68,28 @@ export function wrapMath(display) {
   // "$x $" is not math (no space allowed inside the $), so spaces stay outside
   replaceSelection(ta, selected.trim() ? wrapLines(selected, d, d) : d + d);
   if (!selected.trim()) ta.selectionStart = ta.selectionEnd = ta.selectionStart - d.length;
+}
+
+// Ctrl (Cmd on Mac) shortcuts in the editor textareas. Ctrl+H would open the history in
+// some browsers and Ctrl+M minimizes on Mac: preventDefault stops both while typing here.
+const SHORTCUTS = {
+  b: () => wrapText('B'),
+  h: () => wrapText('HL'),
+  '.': () => wrapText('SUP'),
+  ',': () => wrapText('SUB'),
+  m: () => wrapMath(false),
+  'shift+m': () => wrapMath(true)
+};
+
+export function initShortcuts() {
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !isEditorInput(e.target)) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const action = SHORTCUTS[(e.shiftKey ? 'shift+' : '') + key];
+    if (!action) return;
+    e.preventDefault();
+    action();
+  });
 }
 
 /** Inserts `str` at the cursor (replacing any selection). */

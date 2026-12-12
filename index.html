@@ -15,9 +15,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;600&family=Roboto+Mono:wght@400;600&display=swap">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <link rel="stylesheet" href="./vendor/remixicon/remixicon.css">
+  <link rel="stylesheet" href="./vendor/katex/katex.min.css">
+  <script defer src="./vendor/katex/katex.min.js"></script>
   <link rel="stylesheet" href="./css/output.css">
   <link rel="stylesheet" href="./css/styles.css">
 
@@ -86,11 +86,11 @@
 
               <button type="button" data-wrap="B"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-white rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                title="Bold"><i class="ri-bold text-base"></i></button>
+                title="Bold (Ctrl+B)"><i class="ri-bold text-base"></i></button>
 
               <button type="button" data-wrap="HL"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-amber-500 dark:hover:text-amber-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                title="Highlight Yellow"><i class="ri-mark-pen-line text-base"></i></button>
+                title="Highlight Yellow (Ctrl+H)"><i class="ri-mark-pen-line text-base"></i></button>
 
               <button type="button" data-wrap="RED"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
@@ -102,11 +102,11 @@
 
               <button type="button" data-wrap="SUP"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-white rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                title="Superscript [SUP]...[/SUP]"><i class="ri-superscript text-base"></i></button>
+                title="Superscript [SUP]...[/SUP] (Ctrl+.)"><i class="ri-superscript text-base"></i></button>
 
               <button type="button" data-wrap="SUB"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-[#0d3b66] dark:hover:text-white rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                title="Subscript [SUB]...[/SUB]"><i class="ri-subscript text-base"></i></button>
+                title="Subscript [SUB]...[/SUB] (Ctrl+,)"><i class="ri-subscript text-base"></i></button>
 
               <div class="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5"></div>
 
@@ -126,11 +126,11 @@
 
               <button type="button" data-math="inline"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-violet-600 dark:hover:text-violet-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                title="Inline formula $...$ (LaTeX, e.g. $E = mc^2$)"><i class="ri-functions text-base"></i></button>
+                title="Inline formula $...$ (Ctrl+M) - LaTeX, e.g. $E = mc^2$"><i class="ri-functions text-base"></i></button>
 
               <button type="button" data-math="display"
                 class="p-1 text-zinc-500 dark:text-zinc-400 hover:text-violet-600 dark:hover:text-violet-400 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                title="Centered formula $$...$$ (LaTeX, e.g. $$\int_0^1 x\,dx$$)"><i class="ri-align-center text-base"></i></button>
+                title="Centered formula $$...$$ (Ctrl+Shift+M) - LaTeX, e.g. $$\int_0^1 x\,dx$$"><i class="ri-align-center text-base"></i></button>
 
               <div class="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5"></div>
 
@@ -176,6 +176,7 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                 <button type="button" data-cols="4" id="col-btn-4"
                   class="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 hover:border-[#0d3b66] dark:hover:border-amber-400 hover:text-[#0d3b66] dark:hover:text-amber-400 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors">4</button>
               </div>
+              <div class="hidden-cols-note" style="display:none"></div>
             </div>
 
             <div
@@ -274,6 +275,23 @@ Use this micro notes maker, short notes maker, and quick revision notes tool to 
                     class="w-full accent-[#0d3b66] dark:accent-amber-500 cursor-pointer">
                 </div>
               </div>
+            </div>
+
+            <div
+              class="space-y-3 bg-white dark:bg-[#18181b] p-5 rounded-xl border border-zinc-200/80 dark:border-zinc-700/50 shadow-sm transition-colors">
+              <label class="text-xs font-bold text-[#0d3b66] dark:text-amber-500 uppercase tracking-widest block">
+                <i class="ri-aspect-ratio-line align-middle"></i> Auto-Fit
+              </label>
+              <p id="autoFitHint" class="text-[10px] text-zinc-500">Picks the largest font size that fits your notes on this many pages.</p>
+              <div class="autofit-row">
+                <label id="autoFitPagesWrap" class="autofit-pages">
+                  Fit on
+                  <input type="number" id="fitPages" min="1" max="50" step="1" value="1">
+                  page(s)
+                </label>
+                <button type="button" id="autoFitBtn" class="autofit-btn"><i class="ri-magic-line"></i> Auto-Fit</button>
+              </div>
+              <p id="autoFitMsg" class="autofit-msg" role="status"></p>
             </div>
           </div>
         </div>
